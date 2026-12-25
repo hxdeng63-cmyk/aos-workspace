@@ -17,6 +17,10 @@
 - [fb-example](feedback/fb_example.md) — 示例：某规则两次纠正失败后的简报，三要素=规则+Why+How to apply
 
 ## project — 活跃
+- [proj-tcl](project/proj_tcl.md) — TCL 灯珠缺陷检测训练资产唯一本地副本 + 本地便携 Demo（TCL导航.exe）；2026-12-25 自 E:\tcl 迁入；venv 已 zip 归档；训练在远程 74 机
+- [proj-lule](project/proj_lule.md) — 露乐 PPE 合规检测：交接包 + 2026-12-11 排查真相报告 + D5 文档 + D16 v2 黄金集；线上在 74 机/ecs5852；2026-12-25 自 E:\demo\lule 迁入
+- [proj-dyl](project/proj_dyl.md) — 达意隆人员穿戴检测 Web demo，Gitea andy/dyl-ppe-demo，74 机已部署，PR→CI→CD；2026-12-25 自 E:\demo\dyl 迁入
+- [proj-commerce-agent](project/proj_commerce_agent.md) — CommerceAgent V1.0.0(:8774/unified，Doris+RAGFlow)；2026-12-25 迁入（clone 重建，旧稿在 99_ARCHIVE）
 - [proj-example-active](project/proj_example_active.md) — 示例：一句话状态 + 当前阶段 + 交付物位置（07_EXPORTS/{name}/）
 - [proj-example-service](project/proj_example_service.md) — 示例：常驻服务型项目，写明端口/部署方式/依赖（敏感值只引用 credentials.json id）
 
