@@ -1,0 +1,39 @@
+# AOS 仓库 .gitignore — 2026-12-25 决策（Q13）：仓库只跟踪规则 + 示例项目，个人数据全部 ignore
+# 规则改动（AGENTS.md / .dsh/skills / scripts / docs）仍跟踪；下列目录只保留骨架 README
+
+# 01_PROJECTS：只跟踪示例项目与 README
+01_PROJECTS/*
+!01_PROJECTS/README.md
+!01_PROJECTS/_example_*
+
+# 04_MEMORY：画像 / 项目状态卡 / 凭据不进 git（INDEX.md 为骨架，保留跟踪）
+04_MEMORY/user/
+04_MEMORY/project/
+04_MEMORY/credentials.json
+
+# 05_CACHE / 07_EXPORTS / 08_INBOX / 09_REFERENCE / 99_ARCHIVE：内容不进 git
+05_CACHE/*
+!05_CACHE/README.md
+07_EXPORTS/*
+!07_EXPORTS/README.md
+!07_EXPORTS/release_notes*
+08_INBOX/*
+!08_INBOX/README.md
+09_REFERENCE/*
+!09_REFERENCE/README.md
+99_ARCHIVE/*
+!99_ARCHIVE/README.md
+
+# 06_LOGS：叙事层日志不进 git（只保留 README）
+06_LOGS/*
+!06_LOGS/README.md
+
+# 工具状态 / 系统杂项
+.omd/
+.omc/
+.dsh-vision-router/
+# DSH 宿主插件泄漏到工作区根的运行时文件（@hytime/dsh-thinking-effort），非 AOS 内容
+thinking-effort-loaded.json
+__pycache__/
+Thumbs.db
+Desktop.ini

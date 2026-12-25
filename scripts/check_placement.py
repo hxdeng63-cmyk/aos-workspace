@@ -3,7 +3,7 @@
 """AOS v2 文件落位校验器 — file-placement skill §2.4 四禁令 + 顶层路由检查
 用法: python scripts/check_placement.py [--root DIR] [--project {name}]
 只读检查，绝不移动/删除。退出码 0=无 error（warn 不影响） 1=有 error
-功能：①根层/落位合规 ②04_MEMORY 乱码(U+FFFD)检查 ③05_CACHE 超期检查(按 st_ctime，绝不用 mtime)
+功能：①根层/落位合规（仓库即项目：项目目录本身是 git 仓库根时，根层受 git 跟踪的文件视为仓库布局、不计散落）②04_MEMORY 乱码(U+FFFD)检查 ③05_CACHE 超期检查(按 st_ctime，绝不用 mtime)
 ④scripts 全量 ast 语法自检（含本脚本自身）
 输出分级：每条违规带 [error]/[warn] 前缀，结尾汇总 error=N warn=M
 ROOT 默认按脚本自身位置推导（scripts/ 的上级目录），不依赖任何绝对路径；--root 可覆盖。
@@ -47,8 +47,28 @@ def iter_files(base: Path, max_depth=4):
         except (PermissionError, OSError):
             pass
 
+def git_tracked_root_files(pdir: Path):
+    """仓库即项目（项目目录本身是 git 仓库根，如 dyl / commerce-agent）：返回根层受 git 跟踪的文件名集合。
+    根层被跟踪的文件属于仓库自身布局（由 git 评审把关），不计"散落"；只对未跟踪文件判定。
+    git 不可用 / 失败时返回 None → 退回无豁免的原行为。只读（ls-files），不改动仓库。
+    2026-12-25：commerce-agent（仓库即项目）根层 11 个仓库自带文件被误报"根层堆放"后加。"""
+    if not (pdir / ".git").exists():
+        return None
+    try:
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG_")}  # 规避本机 GIT_CONFIG_COUNT 有 VALUE 无 KEY 的坏环境
+        r = subprocess.run(["git", "-C", str(pdir), "ls-files", "-z"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30)
+        if r.returncode != 0:
+            return None
+        return {n for n in r.stdout.split("\0") if n and "/" not in n}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
 def check_project(pdir: Path):
-    loose = [f for f in pdir.iterdir() if f.is_file() and f.name.lower() not in ROOT_ALLOWED_LOWER]
+    tracked = git_tracked_root_files(pdir)
+    loose = [f for f in pdir.iterdir() if f.is_file() and f.name.lower() not in ROOT_ALLOWED_LOWER
+             and not (tracked and f.name in tracked)]
     if len(loose) >= 3:
         v("根层堆放", pdir, f"{len(loose)} 个散落文件 → 按类型入 docs/scripts/config/assets")
     for f in loose:
@@ -78,12 +98,14 @@ def check_project(pdir: Path):
             v("缺命令地图", ag, "→ AGENTS.md 应列 build/test/run 各一条命令")
 
 def check_top():
-    # AOS 根层唯一合法项（公开仓库根层标准文件：README/LICENSE/CHANGELOG/.github）
-    allowed = {".dsh", ".uploads", ".github", "01_PROJECTS", "04_MEMORY", "05_CACHE", "06_LOGS", "07_EXPORTS",
+    # AOS 根层唯一合法项（公开仓库根层标准文件：README/README.zh-CN/LICENSE/CHANGELOG/.git/.github）
+    allowed = {".dsh", ".uploads", ".git", ".github", "01_PROJECTS", "04_MEMORY", "05_CACHE", "06_LOGS", "07_EXPORTS",
                "08_INBOX", "09_REFERENCE", "99_ARCHIVE", "scripts", "docs",
-               "AGENTS.md", "README.md", "LICENSE", "CHANGELOG.md"}
+               "AGENTS.md", "README.md", "README.zh-CN.md", "LICENSE", "CHANGELOG.md",
+               ".gitignore"}  # 2026-12-25：AOS 根即仓库根（01_PROJECTS/缓存/导出等内容不入库），.gitignore 为根层合法项
+    harness = {"thinking-effort-loaded.json"}  # DSH 宿主插件写入工作区根的运行时标记（@hytime/dsh-thinking-effort），非 AOS 内容、已 .gitignore；检查器豁免（2026-12-25）
     for f in ROOT.iterdir():
-        if f.name not in allowed:
+        if f.name not in allowed and f.name not in harness:
             v("顶层散落", f, "→ 按归属入对应目录（仓库工件不入本目录树）")
     cache = ROOT / "05_CACHE"
     if cache.exists():
@@ -142,7 +164,7 @@ def check_cache_ttl():
                             if e.is_dir(follow_symlinks=False):
                                 stack.append(e.path)
                             elif e.is_file(follow_symlinks=False):
-                                st = e.stat()  # Windows: st_ctime=创建时间（非 mtime）
+                                st = os.stat(e.path, follow_symlinks=False)  # Windows: st_ctime=创建时间（非 mtime）；不能用 e.stat()——DirEntry.stat() 的 st_ctime 在 Windows 恒为 0.0（2026-12-25 实证误报）
                                 if st.st_ctime < cutoff:
                                     stale += 1
                                     total += st.st_size
