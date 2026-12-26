@@ -51,3 +51,4 @@ description: "[治理] 在 01_PROJECTS 下新建/导入项目时使用。触发�
 - 已有上游 `origin` 的仓库（如 AOS 根）：先 `git remote rename origin upstream`，再让 `gh repo create … --remote origin` 建自己的 origin；不要把私有内容 push 到上游
 - GitHub push 报 `RPC failed; HTTP 401 curl 22` + `send-pack: unexpected disconnect`（GET info/refs 200、POST git-receive-pack 401）：凭据没问题，是 POST 包体超过 1 MiB 被流式发送、401 后无法重发。加 `-c http.postBuffer=524288000` 重推即可；本机 ~/.gitconfig 已配 gh 的 git-credential（`D:\gh.exe`），凭据管理器里的 `git:https://github.com` 是陈旧项
 - 在 Codex 等宿主内置终端里 git 可能报 `missing config key GIT_CONFIG_KEY_0`（宿主注入了残缺的 `GIT_CONFIG_*` 环境变量）：先清掉 `GIT_CONFIG_*` 再用 git
+- 公司 Gitea 用 `gitea.yijingcv.cn:8443` 会 301 到 `gitea.yijingcv.com:8443`（git 每次报 warning: redirecting）；新建远端直接写 `.com` 域名，老仓库的 `.cn` remote 可继续用。
