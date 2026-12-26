@@ -61,7 +61,7 @@ Prefer manual steps:
 2. Place the repository anywhere (referred to as `{AOS_ROOT}`). No hardcoded paths.
 3. Validate: `python scripts/check_placement.py`. Root is auto-derived from the script's location; override with `--root`. Exit code 1 means errors.
 4. Align environment (optional): edit `.dsh/skill-manifest.json` for your dependencies, then run `python scripts/align_environment.py`. Add `--apply` to install missing components.
-5. Create your first project: follow the two-file pattern (AGENTS.md + README.md) in `01_PROJECTS/_example_cli_tool/`, or copy any `_example_*` directory. Examples include runnable test commands.
+5. Create your first project: load skill `project-init` (two-file pattern AGENTS.md + README.md; the bundled `_example_*` projects were removed locally on 2026-12-26).
 6. Read the kernel: `AGENTS.md` (~90 lines) — charter, 4 iron rules, placement table, behavioral invariants.
 
 ## Directory overview

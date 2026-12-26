@@ -63,7 +63,7 @@ v2 的实测在 DSH 上完成。通用适配也不意味着二手体验：把仓
 2. 把本仓库放在任意路径（下称 `{AOS_ROOT}`），路径无硬编码要求。
 3. 校验结构：`python scripts/check_placement.py`。根目录按脚本位置自动推导，也可用 `--root` 显式指定；退出码 1 表示有 error 级违规。
 4. 对齐环境（可选）：按你的实际依赖编辑 `.dsh/skill-manifest.json`，再跑 `python scripts/align_environment.py` 检测缺失组件，加 `--apply` 可补装。
-5. 建第一个项目：参照 `01_PROJECTS/_example_cli_tool/` 的两件套（AGENTS.md + README.md），或直接复制任一 `_example_*` 目录改名起步。示例项目自带可运行的测试命令。
+5. 建第一个项目：加载 skill `project-init`（两件套 AGENTS.md + README.md；本地已删除自带的 `_example_*` 示例项目，2026-12-26）。
 6. 读内核：`AGENTS.md`（约 90 行），含目录宪章、4 条铁律、落位速查、行为不变量。
 
 ---
