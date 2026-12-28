@@ -9,6 +9,12 @@
 
 AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**harness 提供运行时（调度、编排、沙箱、记忆通道），AOS 提供数据治理与工作流约定**。规则只写不变量，一切按需知识通过指针表和 skills 检索。
 
+## 任务入口
+
+- 下列路径相对 AOS 根目录。会话首次回复前和压缩恢复时，若存在则读取 `04_MEMORY/user/user_profile.md`，沿用最新明确偏好。宿主不展开 `@` 时按路径读取所需规则。
+- 本次授权适用于所有代理与默认动作。只读或不落盘时不写文件，实验、日志、记忆和压缩恢复也不例外。仅要方案就止于方案。解释会改变结果的歧义，给出具体差异和建议，只暂停待裁决的部分。
+- 目标清楚、低风险且可撤回的小改直接做并核验。涉及目标歧义、拟替换指定做法、方案或实验、多阶段依赖、主观方向、重大决策或纠偏续接时，先读 `.dsh/skills/task-planning/SKILL.md`，按需应用。用用户原始目标和例子验收，明确未验证项。
+
 ## 铁律（4 条，平台无关）
 
 1. **记忆分型**：记录型（feedback/经验/坑点/日志）只追加；状态型（画像/项目事实/配置）覆盖旧值并留变更注释（如"React（2026-06-15 更新，原为 Vue）"）
@@ -23,7 +29,7 @@ AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**ha
 | 01_PROJECTS | 项目隔离存放 | 项目模板两件套：AGENTS.md + README.md |
 | 04_MEMORY | 唯一状态持久化中心 | 状态型文件单文件 ≤32KB，超限剪切历史至 06_LOGS/{project}/memory_history.md 并留指针 |
 | 05_CACHE | Agent 中间产物垃圾场 | ①唯一副本禁入（备份去 99_ARCHIVE 或异地）②两级分层：项目/日期③创建时间超 90 天由巡检 skill 出清理清单④禁止任何长期引用指向此目录 |
-| 06_LOGS | 运行日志（平台无关叙事层） | 只追加；治理事件（巡检/事故/发布/决策）+ 项目关键节点（立项/阶段切换/交付）必写一行；重要会话一行入 `/aos/session_index.md`；跨平台迁移时本目录随迁（过程细节层归 harness 会话档案）；/memory_history.md 承接状态文件剪切的历史（裁剪前必须先归档，顺序不可倒） |
+| 06_LOGS | 运行日志（平台无关叙事层） | 只追加；治理事件（巡检/事故/发布/决策）+ 项目关键节点（立项/阶段切换/交付）必写一行；重要会话一行入 `06_LOGS/aos/session_index.md`；跨平台迁移时本目录随迁（过程细节层归 harness 会话档案）；/memory_history.md 承接状态文件剪切的历史（裁剪前必须先归档，顺序不可倒） |
 | 07_EXPORTS | 输出导出 | 按项目分层 |
 | 08_INBOX | 重量级输入鲁棒入口 | ①中转区语义：处理完必须迁往真正归宿，原处只留去向指针②按 YYYYMMDD 分层③收到 INBOX 路径 → 读取 → 处理 → 主动归位 → 留去向记录 |
 | 09_REFERENCE | 唯一参考知识库 | 知识只存一份；research/ 存调研成果 |
@@ -47,7 +53,7 @@ AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**ha
 | 长期知识 | `09_REFERENCE/{domain}/` + INDEX 钩子 |
 | 状态/偏好 | `04_MEMORY/`；日志与历史 → `06_LOGS/`；废弃不删 → `99_ARCHIVE/` |
 | 项目内文件 | 按 file-placement skill §2 骨架；根层禁止代码/脚本散放 |
-| 第三方组件 | 用户级 `~/.agents/skills` / harness profile，**不入 AOS**（自研才进 `.dsh/skills`） |
+| 第三方组件 | 用户级 `~/.agents/skills` / harness profile，**不入 AOS**（自研只维护 `.dsh/skills`，`.agents/skills` 为同源链接，见 `docs/MIGRATION.md`） |
 
 判定存疑（quicktask 阈值/建项目条件/项目内细分/判别式）→ 读 file-placement skill。
 
@@ -66,9 +72,10 @@ AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**ha
 | 项目动态 | `04_MEMORY/project/proj_{name}.md`（经 INDEX.md 定位） |
 | 凭据 | `04_MEMORY/credentials.json`（引用 id，不复制 value；禁止上传公开仓库） |
 | 知识入库/调研方法 | skill: knowledge-ingest |
-| 子代理调度判断 | skill: subagent-dispatch |
+| 委派、并行设计与独立审查 | `.dsh/skills/subagent-dispatch/SKILL.md` |
 | 新建项目 | skill: project-init |
 | 文件放哪/轻量任务归档/是否建项目 | skill: file-placement |
+| 定期巡检、缓存清理、DSH 与 Codex 自动归档、Antigravity 手动归档提醒（15 天） | `.dsh/skills/inspection/SKILL.md` |
 | 多机协同（可选扩展） | skill: dual-machine（扩展点说明，见 docs/design-rationale.md） |
 
 ## 行为不变量
@@ -82,6 +89,7 @@ AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**ha
 7. **对外发布门禁**：公开仓库 push / Release / 任何公开渠道发布必须用户当次显式批准；计划批准不等于发布授权
 8. **落盘前查路由**：创建/移动任何文件前，先查上方"落位速查"表；表格未覆盖或存疑时读 skill: file-placement 细则（高频规则内联、低频细则下沉）
 9. **新项目先问远端归属**：在 01_PROJECTS 新建/导入项目并建 git 仓库前，必须先问清走 GitHub（个人）还是 Gitea（公司）；未得到明确回答不建远端、不得默认（速查表见 skill: project-init）
+10. **凭据不改**：用户提供的密码/密钥/token 一律不得由 agent 更改、轮换或撤销——哪怕发现明文暴露，也只提示一句、不行动；只有用户当次明确指令才可改。当前会话环境由用户声明为安全，不按泄露场景处置
 
 ## 多机协同（可选扩展；不需要可整段删除，不影响其余部分）
 
@@ -91,4 +99,4 @@ AOS 单机即可完整运行。跨机协作按扩展点对待：状态以 06_LOG
 
 压缩会话时保留：任务目标与验收标准、修改过的文件路径、未解决错误、架构决策及理由、用户明确约束。
 
-压缩后恢复 4 步（防旧事件误判）：① 读 summary 的 Current Work → ② 读用户最新消息 → ③ 两者一致则继续 → ④ 不一致（质问旧事/新需求）先确认意图再行动。
+压缩后恢复 4 步（防旧事件误判）：① 读 summary 的 Current Work → ② 读用户最新消息 → ③ 两者一致则继续 → ④ 不一致时按最新明确指令重定范围，只对仍有实质歧义的部分先确认。

@@ -99,7 +99,7 @@ def check_project(pdir: Path):
 
 def check_top():
     # AOS 根层唯一合法项（公开仓库根层标准文件：README/README.zh-CN/LICENSE/CHANGELOG/.git/.github）
-    allowed = {".dsh", ".uploads", ".git", ".github", "01_PROJECTS", "04_MEMORY", "05_CACHE", "06_LOGS", "07_EXPORTS",
+    allowed = {".dsh", ".agents", ".uploads", ".git", ".github", "01_PROJECTS", "04_MEMORY", "05_CACHE", "06_LOGS", "07_EXPORTS",
                "08_INBOX", "09_REFERENCE", "99_ARCHIVE", "scripts", "docs",
                "AGENTS.md", "README.md", "README.zh-CN.md", "LICENSE", "CHANGELOG.md",
                ".gitignore"}  # 2026-12-25：AOS 根即仓库根（01_PROJECTS/缓存/导出等内容不入库），.gitignore 为根层合法项
@@ -120,9 +120,20 @@ def check_top():
                 if not ok:
                     v("07孤立MD", f, "→ 移项目 docs/ 或 07_EXPORTS/{project}/")
     agents = ROOT / ".agents"
-    if agents.exists():
-        for g in agents.rglob(".git"):
-            v("agents含git克隆", g.parent, "→ 第三方 skills 应装 ~/.agents/skills（用户级）")
+    if os.path.lexists(agents):
+        sys.dont_write_bytecode = True  # 只读检查不生成 __pycache__
+        from align_environment import is_link, skill_bridge
+        if skill_bridge(ROOT) != 0:
+            v("技能入口异常", agents, "→ 核对 .agents/skills 是否仅指向 .dsh/skills")
+        elif any(item.name != "skills" for item in agents.iterdir()):
+            v("技能入口散落", agents, "→ 此目录只放 skills 入口")
+        # 只遍历真实源目录，不跟随错误入口到工作区以外。
+        source = ROOT / ".dsh" / "skills"
+        if source.is_dir() and not is_link(source.parent) and not is_link(source):
+            for folder, dirs, files in os.walk(source, followlinks=False):
+                if ".git" in dirs or ".git" in files:
+                    v("agents含git克隆", Path(folder), "→ 第三方 skills 应装 ~/.agents/skills（用户级）")
+                dirs[:] = [d for d in dirs if d != ".git" and not is_link(Path(folder) / d)]
 
 def check_memory_encoding():
     """④ 04_MEMORY 乱码检查：递归扫全部 .md（含 INDEX.md），内容含 U+FFFD 替换符 → 每文件一条 [error]

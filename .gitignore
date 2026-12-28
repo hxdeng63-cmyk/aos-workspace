@@ -37,3 +37,10 @@ thinking-effort-loaded.json
 __pycache__/
 Thumbs.db
 Desktop.ini
+
+# AOS 本机技能发现入口，源文件由 .dsh/skills 管理
+/.agents/skills
+
+# 仅本机维护的工作区映射和 Orca 启动许可
+/.dsh/project-map.json
+/.dsh/orca-launch.local.json

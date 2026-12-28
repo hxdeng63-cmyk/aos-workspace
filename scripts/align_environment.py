@@ -5,6 +5,7 @@
 用法:
   python scripts/align_environment.py            # 检测模式：报告缺失，不动手
   python scripts/align_environment.py --apply    # 执行模式：对缺失项运行 install 命令
+  python scripts/align_environment.py --skill-bridge  # 仅核对技能入口，附加 --apply 可创建
 AOS 根按脚本自身位置推导（scripts/ 的上级目录），不依赖任何绝对路径。
 检测方式（无 API 依赖，纯文件系统）:
   project-skill → <AOS>/.dsh/skills/{name}/SKILL.md
@@ -12,7 +13,7 @@ AOS 根按脚本自身位置推导（scripts/ 的上级目录），不依赖任�
   user-skill    → ~/.agents/skills/{name}/SKILL.md
 退出码: 0=全部就绪 2=有缺失（--apply 后仍缺）
 """
-import json, os, subprocess, sys
+import json, os, stat, subprocess, sys
 from pathlib import Path
 
 AOS = Path(__file__).resolve().parent.parent
@@ -27,7 +28,64 @@ def detect(kind: str, name: str, detect_expr: str) -> bool:
     import glob
     return any(glob.glob(expr))
 
+def is_link(path: Path) -> bool:
+    """Include existing Windows junctions and dangling reparse points."""
+    info = path.lstat()
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def skill_bridge(root: Path, apply: bool = False) -> int:
+    """Verify or create a directory alias. Never remove or replace an entry."""
+    source = root / ".dsh" / "skills"
+    parent = root / ".agents"
+    link = parent / "skills"
+    try:
+        if is_link(source.parent) or is_link(source) or not source.is_dir():
+            raise ValueError(f"技能源必须是本地实体目录 {source}")
+        files = []
+        for item in sorted(source.iterdir()):
+            if is_link(item):
+                raise ValueError(f"技能源内有其他链接 {item}")
+            if not item.is_dir():
+                continue
+            path = item / "SKILL.md"
+            if os.path.lexists(path):
+                if is_link(path) or not path.is_file():
+                    raise ValueError(f"技能说明必须为实体文件 {path}")
+                files.append(path)
+        if not files:
+            raise ValueError(f"未找到技能 {source}")
+        if not os.path.lexists(parent) and apply:
+            parent.mkdir()
+        if os.path.lexists(parent) and (is_link(parent) or not parent.is_dir()):
+            raise ValueError(f"父目录冲突，已保留 {parent}")
+        if not os.path.lexists(link):
+            if not apply:
+                raise ValueError(f"缺少 {link}，使用 --skill-bridge --apply 创建")
+            if os.name == "nt":
+                from _winapi import CreateJunction
+                CreateJunction(str(source), str(link))
+            else:
+                link.symlink_to(os.path.relpath(source, parent), target_is_directory=True)
+        if not is_link(link) or not link.samefile(source):
+            raise ValueError(f"发现其他入口，已保留 {link}")
+        for path in files:
+            if not (link / path.relative_to(source)).samefile(path):
+                raise ValueError(f"文件不同源 {path}")
+    except (OSError, ValueError, ImportError) as error:
+        print(f"[CONFLICT] {error}")
+        return 2
+    print(f"[OK] {link} -> {source} ({len(files)} 个同源技能)")
+    return 0
+
+
 def main():
+    if "--skill-bridge" in sys.argv:
+        if set(sys.argv[1:]) - {"--skill-bridge", "--apply"}:
+            sys.exit("用法: --skill-bridge [--apply]")
+        sys.exit(skill_bridge(AOS, "--apply" in sys.argv))
     apply = "--apply" in sys.argv
     data = json.loads(MANIFEST.read_text(encoding="utf-8-sig"))
     missing, broken = [], []

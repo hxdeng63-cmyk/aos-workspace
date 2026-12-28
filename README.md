@@ -45,9 +45,10 @@ For how these mechanisms work together, from instruction to delivery, see the [a
 | Tier | Coverage | What you get |
 |---|---|---|
 | Full adaptation | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) | Skills auto-discovery, context compression anchor, session indexing — everything |
-| Generic adaptation | Any tool that reads `AGENTS.md` (Claude Code, Codex, etc.) | Directory charter, pointer-table memory, placement conventions, validator scripts |
+| Skill discovery | Codex and Antigravity | Workspace skills through `.agents/skills` |
+| Generic adaptation | Tools that read `AGENTS.md` | Directory charter, memory pointers, placement conventions and validators |
 
-v2 was tested on DSH. Generic adaptation doesn't mean a second-class experience: hand the repository to your AI tool, and it can adapt these rules to its platform's format (for example, rewriting `.dsh/skills/` entries into its own skill format).
+Maintain AOS skills in `.dsh/skills/`. To enable local discovery for Codex and Antigravity, run `python scripts/align_environment.py --skill-bridge --apply` from the AOS root after checkout. Omit `--apply` to verify the link. Separate Git repositories may stop discovery at their own root.
 
 ## Getting started
 
@@ -57,7 +58,7 @@ The fastest path: send this message to your AI tool (DSH, Claude Code, Codex, or
 
 Prefer manual steps:
 
-1. Requirements: any tool that reads `AGENTS.md` gives you generic adaptation (charter + scripts). Full adaptation (skills auto-loading) requires DSH; other platforms can adapt from `.dsh/skills/`. Scripts need Python 3.10+.
+1. Use a tool that reads `AGENTS.md`. The validation scripts require Python 3.10+.
 2. Place the repository anywhere (referred to as `{AOS_ROOT}`). No hardcoded paths.
 3. Validate: `python scripts/check_placement.py`. Root is auto-derived from the script's location; override with `--root`. Exit code 1 means errors.
 4. Align environment (optional): edit `.dsh/skill-manifest.json` for your dependencies, then run `python scripts/align_environment.py`. Add `--apply` to install missing components.
@@ -76,7 +77,7 @@ Prefer manual steps:
 | `08_INBOX/` | Staging area for large external inputs (processed → relocated, pointer left) |
 | `09_REFERENCE/` | Single-copy knowledge base |
 | `99_ARCHIVE/` | Immutable history (read-only, append-only) |
-| `.dsh/skills/` | 7 governance skills |
+| `.dsh/skills/` | AOS skill sources listed in [skill-manifest.json](.dsh/skill-manifest.json) |
 | `scripts/` | check_placement / align_environment / session_analyzer / session_index_update |
 | `docs/` | Documentation |
 

@@ -49,8 +49,41 @@ v2 的核心，目录宪章、指针表记忆、文件落位约定、校验脚�
 
 1. clone 或下载本仓库到你的工作路径
 2. 工具会读取 AGENTS.md，核心治理约定即可生效
-3. `.dsh/skills/` 下的技能是 DSH 目录格式；其他平台可参照其内容把规则改写为自己的技能/命令格式，或借助 rulesync 一类工具生成
+3. Codex 和 Antigravity 可复用同一组技能，见下节。
 4. 校验脚本需要 Python 3.10+
+
+### 共享技能入口
+
+自研技能只在 `.dsh/skills/<技能名>/SKILL.md` 维护。DSH 直接读取这里。[Codex](https://learn.chatgpt.com/docs/build-skills) 和 [Antigravity](https://antigravity.google/docs/skills/) 通过工作区 `.agents/skills` 发现技能。两条路径指向同一目录，从任一入口增删文件都会影响原件。第三方技能仍装在用户目录。
+
+首次检出、迁移或新增工作区后，在 AOS 根目录运行以下命令。
+
+```text
+python scripts/align_environment.py --skill-bridge --apply
+python scripts/align_environment.py --skill-bridge
+```
+
+第一条只补建缺失的本机入口，Windows 使用目录联接，其他系统使用相对符号链接。第二条只核对目录和技能文件是否同源。这两个命令都不安装依赖。已有实体目录、错链或断链会保留并报告冲突。Windows 联接含绝对路径，移动工作区后须核对目标。遇到旧入口应先确认属于本机联接，再只解除链接并重建，禁止递归删除。
+
+Git 忽略本机入口。新技能仍需纳入源目录和清单。技能菜单未刷新时，重开工作区或使用宿主的技能重载功能。单独打开嵌套 Git 仓库可能在仓库根停止发现，可从 AOS 根目录启动。技能发现不改变项目规则加载范围、会话归档或调度权限。
+
+### 本机跨仓库入口与 Orca
+
+Git 只同步框架。换机后，先从可信的私人备份恢复用户偏好、项目规则、项目卡与下列两份本机配置。它们使用带 BOM 的 UTF-8 JSON，不随仓库提交。以下内容仅展示文件结构。
+
+在 `.dsh/project-map.json` 里登记主仓库与独立 Git 项目。目录相对 AOS 根解析，项目规则和项目卡通过 `project` 定位。
+
+```json
+{"version":1,"repositories":[{"id":"home","project":"aos","path":"."},{"id":"demo","project":"demo","path":"01_PROJECTS/demo"}]}
+```
+
+只有已获得本机启动授权时，才配置 `.dsh/orca-launch.local.json`。核对主目录的实际绝对路径并逐项确认授权名单。启动器要求它与已登记的仓库标识集合一致。缺失、重复或不一致时停止，禁止直接根据映射自动授予权限。
+
+```json
+{"primary":"D:/example/aos","approved":["home","demo"]}
+```
+
+在主目录运行 `python -I -S -B -X utf8 scripts/aos_context.py` 验证上下文，运行 `python -I -S -B -X utf8 scripts/orca_checked_launch.py --check` 核对本机 Orca 登记。新电脑需重新生成并审阅宿主入口与本地钩子，命令为 `python -B -X utf8 scripts/render_aos_entries.py YYYYMMDD_local`，将日期换成八位数字。脚本只生成候选文件，不会安装规则、更改 Orca 设置或恢复定时任务。原生等待无法保证预检失败时停止启动，严格启动流程见 `.dsh/workspace-entry.md`。
 
 ## v1 旧数据处理
 
@@ -63,6 +96,6 @@ v2 的核心，目录宪章、指针表记忆、文件落位约定、校验脚�
 
 **v1 还能用吗？** 能。v1.1.0 是完整可用的版本，TRAE 平台用户可以继续使用，只是不再更新。
 
-**必须换 DSH 吗？** 核心治理约定不依赖 DSH（见路径二）。但 v2 的完整体验（skills 自动加载、上下文锚点等）目前围绕 DSH 设计，其他平台需要少量适配。
+**必须换 DSH 吗？** 核心治理约定可用于读取 `AGENTS.md` 的工具。技能入口见[共享技能入口](#共享技能入口)，压缩恢复和任务调度仍取决于宿主。
 
 **我的 v1 记忆数据能直接搬吗？** 见上节"v1 旧数据处理"，大部分可以，让 AI 帮你做最省事。

@@ -1,26 +1,17 @@
-# 压缩锚点（模板版：context-imports 类插件在压缩后自动重注入；≤30 行）
+# AOS 压缩恢复入口
 
-> 使用说明：本文件是工作区常驻锚点，存放压缩后仍需记住的不变量。以下均为示例内容，按你的环境改写后删除本说明行。
+按 AOS 根解析路径。若宿主没有自动注入，直接读取根 `AGENTS.md` 的「任务入口」和「压缩保留项」。
 
-## 子代理三铁律
-1. 批量/枚举/统计/文本 → 优先 workflow 子代理 + 低成本批量模型 provider；裸 subagent = 主模型全价
-2. 委派文件创建 → prompt 内联目标路径（子代理落位遵守率不稳定，实测约半数）
-3. 产出后 `python scripts/check_placement.py` 兜底
+## 先恢复哪些信息
 
-## 文件操作铁律
-1. 中文内容文件只准 write/edit 工具（或 python 显式 utf-8），禁用 shell 管道/重定向写入
-2. JSON/YAML 写入 UTF-8 带 BOM；读取用 `utf-8-sig`
-3. YAML description 以 `[` 开头必须加引号；含反斜杠路径用单引号串
-4. 修改 skill-manifest.json 等结构化文件 → 禁用 shell 字符串替换，只准 write/edit/python json
+1. 核对摘要、用户最新要求和已授权范围。恢复时默认写入仍受本次限制，不能因为压缩自动扩权。
+2. 明确哪些结果已证实、哪些是假设。核实实际版本后再继续，留意用户已改口的分支。
+3. 恢复协作偏好见 `04_MEMORY/user/user_profile.md`（如有）。项目动态经 `04_MEMORY/INDEX.md` 定位。
 
-## 多机协同
-可选扩展：见 docs/design-rationale.md「多机协同扩展点」（本模板不含实现）。
+## 按需查阅
 
-## 调研渠道
-先验搜索渠道归属与质量；关键结论回原文（read_page/web_fetch）核对；单一来源 = 待验证。
-
-## 上下文管理
-- token 预算紧张时：主动将当前任务关键事实写入 04_MEMORY 或项目记忆（防压缩丢失）
-
-## 快速索引
-校验器 `scripts/check_placement.py` · 对齐器 `scripts/align_environment.py` · 会话分析 `scripts/session_analyzer.py` · 清单 `.dsh/skill-manifest.json`
+- 意图、计划、验收或纠偏 → `.dsh/skills/task-planning/SKILL.md`
+- 调度、成本与独立审查 → `.dsh/skills/subagent-dispatch/SKILL.md`
+- 写文件前 → 根 `AGENTS.md` 的「落位速查」「文件操作铁律」和「行为不变量」。创建文件的委派明确目标路径，产出后运行 `python scripts/check_placement.py` 检查落位。
+- 调研与持久化 → `.dsh/skills/knowledge-ingest/SKILL.md`。先验渠道，关键结论核对原文，单源待验证。上下文紧张且允许落盘时，按规划技能的续接规则保存最小状态。
+- 多机协同是可选扩展，见 `docs/design-rationale.md`。环境清单见 `.dsh/skill-manifest.json`，对齐器 `scripts/align_environment.py`，会话分析 `scripts/session_analyzer.py`。

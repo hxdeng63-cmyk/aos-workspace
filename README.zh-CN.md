@@ -47,9 +47,10 @@ AI 编程工具能写代码、跑命令，但不管你的文件：交付物散�
 | 层 | 覆盖范围 | 说明 |
 |---|---|---|
 | 完整适配 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH） | skills 自动发现与按需加载、上下文压缩锚点、会话索引脚本等全部能力 |
-| 通用适配 | 任何读取 `AGENTS.md` 约定的工具（Claude Code、Codex 等） | 目录宪章、指针表记忆、落位约定、校验脚本 |
+| 技能发现 | Codex、Antigravity | 通过工作区 `.agents/skills` 读取自研技能 |
+| 通用适配 | 读取 `AGENTS.md` 的工具 | 目录宪章、指针表记忆、落位约定、校验脚本 |
 
-v2 的实测在 DSH 上完成。通用适配也不意味着二手体验：把仓库交给你的 AI 工具，它读一遍约定，就能把这些规则适配成自己平台的形式（比如把 `.dsh/skills/` 的内容改写成对应平台的技能格式），不需要手动改。
+自研技能统一维护在 `.dsh/skills/`。Codex 和 Antigravity 使用本地目录链接，创建与核对方法见[迁移指南](docs/MIGRATION.md#共享技能入口)。
 
 ## 如何上手
 
@@ -59,7 +60,7 @@ v2 的实测在 DSH 上完成。通用适配也不意味着二手体验：把仓
 
 想手动完成的话：
 
-1. 环境要求：读取 `AGENTS.md` 约定的工具即为通用适配（目录宪章/脚本可用）；完整适配（skills 自动加载等）需 DSH，其他平台参照 `.dsh/skills/` 改写。脚本需要 Python 3.10+。
+1. 使用支持 `AGENTS.md` 的工具。校验脚本需要 Python 3.10+。
 2. 把本仓库放在任意路径（下称 `{AOS_ROOT}`），路径无硬编码要求。
 3. 校验结构：`python scripts/check_placement.py`。根目录按脚本位置自动推导，也可用 `--root` 显式指定；退出码 1 表示有 error 级违规。
 4. 对齐环境（可选）：按你的实际依赖编辑 `.dsh/skill-manifest.json`，再跑 `python scripts/align_environment.py` 检测缺失组件，加 `--apply` 可补装。
@@ -80,7 +81,7 @@ v2 的实测在 DSH 上完成。通用适配也不意味着二手体验：把仓
 | `08_INBOX/` | 重量级外部输入中转区（处理完归位留指针） |
 | `09_REFERENCE/` | 唯一参考知识库（知识只存一份） |
 | `99_ARCHIVE/` | 不可修改历史归档（只读只增） |
-| `.dsh/skills/` | 7 个治理 / 功能 skills（file-placement、knowledge-ingest、subagent-dispatch、inspection、project-init、exa-search、dual-machine） |
+| `.dsh/skills/` | 自研技能唯一来源，完整清单见 [skill-manifest.json](.dsh/skill-manifest.json) |
 | `scripts/` | check_placement / align_environment / session_analyzer / session_index_update |
 | `docs/` | 设计文档与迁移指南 |
 
