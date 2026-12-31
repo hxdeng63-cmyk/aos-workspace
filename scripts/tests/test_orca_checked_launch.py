@@ -152,12 +152,53 @@ class CheckedLaunchTests(unittest.TestCase):
     def test_mapping_is_not_launch_permission(self):
         ids = [row["id"] for row in self.rows]
         for policy in (None, {"primary": str(self.web), "approved": ids},
-                       {"primary": str(self.root), "approved": ids[:-1]},
+                       {"primary": str(self.root), "approved": []},
+                       {"primary": str(self.root), "approved": "sample-web"},
+                       {"primary": str(self.root), "approved": ids, "extra": True},
+                       {"primary": str(self.root), "approved": [i for i in ids if i != "sample-web"]},
                        {"primary": str(self.root), "approved": ids + ids[:1]},
                        {"primary": str(self.root), "approved": ids + ["extra"]}):
             with self.subTest(policy=policy), fixtures.substitute(self.policy, policy):
                 self.invoke()
                 self.assertEqual(self.calls, [])
+
+    def test_valid_mapping_superset_does_not_grant_launch(self):
+        extra = {"id": "unapproved", "project": "unapproved", "path": "01_PROJECTS/unapproved"}
+        with fixtures.substitute(self.mapping, {"version": 1, "repositories": self.rows + [extra]}):
+            report = self.invoke(["--check"], success=True)
+            self.assertEqual(report.count("CHECK OK"), 6)
+            self.assertIn("CHECK EXCLUDED unapproved", report)
+            self.assertEqual(self.calls, [("repo", "list")] + [("worktree", "show")] * 6)
+            self.calls.clear()
+            self.invoke(["--check", "--repo", "unapproved"])
+            self.invoke(["--repo", "unapproved", "--name", "demo"])
+            self.assertEqual(self.calls, [])
+            self.assertIn("LAUNCHED", self.invoke(success=True))
+            self.assertEqual(self.calls.count(("worktree", "create")), 1)
+
+    def test_revoked_approval_before_launch(self):
+        current = tool.ready
+        def revoke(main, workspace, row):
+            result = current(main, workspace, row)
+            if self.calls[-1] == ("agent", "list"):
+                fixtures.write(self.policy, {"primary": str(self.root), "approved": ["sample-root"]})
+            return result
+        policy = json.loads(self.policy.read_text(encoding="utf-8-sig"))
+        with fixtures.substitute(self.policy, policy), patch.object(tool, "ready", side_effect=revoke):
+            self.invoke()
+        self.assertEqual(self.calls[-1], ("agent", "list"))
+        self.assertNotIn(("agent", "launch"), self.calls)
+
+    def test_optional_skill_does_not_block_launch(self):
+        with fixtures.substitute(self.root / ".dsh/skill-manifest.json", fixtures.skill_manifest()):
+            outcome = self.invoke(success=True)
+            self.assertIn("AOS OPTIONAL sample-web extra", outcome)
+            self.assertIn("LAUNCHED", outcome)
+            self.assertEqual(self.calls.count(("agent", "launch")), 1)
+            self.calls.clear()
+            with fixtures.substitute(self.root / fixtures.SKILL):
+                self.invoke()
+                self.assertNotIn(("worktree", "create"), self.calls)
 
     def test_failures_do_not_launch_or_cleanup(self):
         for fault in ("create_timeout", "old", "id", "remote", "head", "degraded", "swap", "rename",
@@ -175,7 +216,8 @@ class CheckedLaunchTests(unittest.TestCase):
     def test_ready_rejects_incomplete_or_spoofed_context(self):
         baseline = tool.run_primary("aos_context.py", self.web, self.linked)
         for field in ("protocol", "global_rules", "preferences", "project_rules", "project_memory",
-                      "empty_skills", "wrong_skill", "warning", "missing_warnings"):
+                      "empty_skills", "wrong_skill", "warning", "missing_warnings", "optional_missing",
+                      "wrong_optional"):
             with self.subTest(field=field):
                 data = json.loads(baseline)
                 if field == "empty_skills":
@@ -186,6 +228,10 @@ class CheckedLaunchTests(unittest.TestCase):
                     data["warnings"] = ["degraded"]
                 elif field == "missing_warnings":
                     del data["warnings"]
+                elif field == "optional_missing":
+                    del data["optional_missing"]
+                elif field == "wrong_optional":
+                    data["optional_missing"] = ["foo"]
                 else:
                     del data["rules_and_memory"][field]
                 with patch.object(tool, "run_primary", return_value=json.dumps(data)):

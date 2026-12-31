@@ -37,7 +37,7 @@ def version(path, content=None):
     return hashlib.sha256(os.fsencode(path) + b"\0" + data).hexdigest()
 
 
-def publish(path, expected, proposed, reason):
+def publish(path, expected, proposed, reason, *, task_update=False):
     """One atomic replacement for cooperating writers, with no stale-lock removal."""
     identity.require(re.fullmatch("[0-9a-f]{64}", expected), "需要有效的原版本")
     identity.require(reason.strip() and len(reason) <= 200 and not any(c in reason for c in "\r\n<>"),
@@ -55,6 +55,12 @@ def publish(path, expected, proposed, reason):
     try:
         with handle:
             identity.require(card() == path and version(path) == expected, "项目卡版本已变化，须重新核对")
+            if not task_update:
+                # A general card edit must not replace active handoffs with an old summary.
+                current = path.read_bytes()
+                if b"aos-tasks" in current.lower() or b"aos-tasks" in content.lower():
+                    from aos_tasks import check_card_edit
+                    check_card_edit(current, content)
             with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".aos-card-", delete=False) as out:
                 tmp = Path(out.name)
                 out.write(content)
@@ -78,7 +84,7 @@ def main():
     parser = argparse.ArgumentParser(description="仅限获授权的主协调者，执行者只读并回报建议")
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("version", help="获取当前项目卡版本，不输出正文")
-    update = actions.add_parser("publish", help="从标准输入接收已核实的完整 UTF-8 项目卡")
+    update = actions.add_parser("publish", allow_abbrev=False, help="从标准输入接收已核实的完整 UTF-8 项目卡")
     update.add_argument("--coordinator", action="store_true", help="声明已获主协调者写入授权")
     update.add_argument("--expected", required=True)
     update.add_argument("--reason", required=True)
@@ -93,7 +99,7 @@ def main():
             identity.require(len(proposed) <= LIMIT, "输入超过项目卡上限")
             print(publish(path, args.expected, proposed, args.reason))
         return 0
-    except identity.ERRORS as exc:
+    except (*identity.ERRORS, KeyError, TypeError, ImportError) as exc:
         print(identity.failure(exc)["error"], file=sys.stderr)
         return 2
 

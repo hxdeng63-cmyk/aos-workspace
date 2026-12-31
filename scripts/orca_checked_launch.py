@@ -21,7 +21,7 @@ PRIMARY = identity.ROOT
 ORCA = Path.home() / "AppData/Local/Programs/orca/resources/bin/orca.exe"
 
 
-def approved_mapping():
+def approved_mapping(*, report_excluded=False):
     """Keep local launch approvals separate from repository discovery."""
     policy = identity.read_json(".dsh/orca-launch.local.json")
     require(isinstance(policy, dict) and set(policy) == {"primary", "approved"}
@@ -33,9 +33,13 @@ def approved_mapping():
             and all(isinstance(name, str) and identity.NAME.fullmatch(name) for name in approved)
             and len(approved) == len(set(approved)), "启动许可清单无效")
     mapping = identity.repositories()
-    require({row["id"] for row in mapping.values()} == set(approved),
-            "已批准仓库与本机项目映射不符")
-    return mapping
+    allowed = set(approved)
+    require(allowed <= {row["id"] for row in mapping.values()}, "启动许可中存在未登记的仓库")
+    if report_excluded:
+        for row in mapping.values():
+            if row["id"] not in allowed:
+                print("CHECK EXCLUDED", row["id"], "已登记，未获启动许可")
+    return {path: row for path, row in mapping.items() if row["id"] in allowed}
 
 
 def clean_env():
@@ -92,14 +96,15 @@ def ready(main, workspace, row):
     status = health.check({"project": row["project"]})
     require(status["ok"] and status["skills"], "规则、记忆或技能文件不可用")
     files = {key: str(PRIMARY / item["path"]) for key, item in status["files"].items()}
-    files["protocol"] = str(identity.local_file(".dsh/workspace-entry.md"))
     skills = {key: str(PRIMARY / item["path"]) for key, item in status["skills"].items()}
-    require(data.get("rules_and_memory") == files and data.get("skills") == skills,
+    require(data.get("rules_and_memory") == files and data.get("skills") == skills
+            and data.get("optional_missing") == status["optional_missing"],
             "规则、记忆或技能指针不完整或不匹配")
+    return status["optional_missing"]
 
 
 def find_repos(selected):
-    mapping = approved_mapping()
+    mapping = approved_mapping(report_excluded=selected is None)
     identity.local_file("scripts/orca_setup.py")
     require(selected is None or any(row["id"] == selected for row in mapping.values()), "仓库未获批准")
     repos = orca("repo", "list").get("repos")
@@ -118,7 +123,9 @@ def find_repos(selected):
         check_tree(meta, repo_id, primary=True)
         require(Path(meta["path"]) == main and identity.resolve(main)["repository"] == row["id"],
                 "Orca 主仓路径与 Git 登记不符")
-        ready(main, main, row)
+        missing = ready(main, main, row)
+        if missing:
+            print("AOS OPTIONAL", row["id"], *missing, file=sys.stderr)
         yield main, row, repo_id
 
 
@@ -191,6 +198,7 @@ def launch(main, row, repo_id, name, requested, prompt):
     # Agent enumeration can block. Re-read the live checkout and resources after it.
     verify_new(shown, main, row, repo_id, before)
     ready(main, path, row)
+    require(approved_mapping().get(main) == row, "启动许可或映射已变化")
     receipt = orca(*args)
     outcome = receipt.get("outcome")
     require(receipt.get("worktreeId") == tree["id"] and isinstance(outcome, dict)

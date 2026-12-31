@@ -1,99 +1,124 @@
-<p align="center">
-  <img src="docs/assets/aos-banner.png" alt="AOS — Agent Operating System" width="100%">
-</p>
+# AOS 2.2 · Agent Operating System
 
-<h1 align="center">AOS — Agent Operating System</h1>
+[中文说明](README.zh-CN.md) · [Quick start](#quick-start) · [Separate repositories](#separate-repositories) · [Moving to another machine](#moving-to-another-machine)
 
-<p align="center">
-  <strong>A file governance layer for AI coding agents.</strong>
-</p>
+**Keep project rules, skills and acceptance criteria consistent across Codex, Antigravity and DeepSeek Harness.** AOS stores working agreements in [AGENTS.md](AGENTS.md) and durable project decisions in a local Markdown file called a project card. A new assistant can pick up the work from those files without access to another tool’s chat history.
 
-<p align="center">
-  <sub><a href="README.zh-CN.md">中文文档</a> · <a href="https://aos.magicalyu.online">Website</a></sub>
-</p>
+Suppose you agree in Codex that exporting three selected rows must produce exactly three rows, while an empty selection must preserve the existing behavior. Once an authorized coordinator records that decision in the project card, Antigravity can check the same criteria in a separate Git worktree. Both assistants share the decision and work on separate checkouts. **Each client retains control of its chats, running tasks and permissions.**
 
-<p align="center">
-  <a href="https://github.com/MagicalYuYu/agent-operating-system/releases/tag/v2.0.0-rc.1"><img src="https://img.shields.io/github/v/release/MagicalYuYu/agent-operating-system?style=flat&amp;label=release&amp;color=0969DA" alt="Release v2.0.0-rc.1"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT--Additional-2EA44F?style=flat" alt="License: MIT + Additional Terms"></a>
-  <a href="https://agents.md/"><img src="https://img.shields.io/badge/Standard-AGENTS.md-2EA44F?style=flat" alt="AGENTS.md standard"></a>
-  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/Runtime-DeepSeek_Harness-6E40C9?style=flat" alt="Runtime: DeepSeek Harness"></a>
-</p>
+[Orca handoffs in 2.2 (Chinese)](docs/AOS-2.2.md) · A coordinator binds each assignment to a worktree, records an independent review, and confirms receipt of the approved version before downstream work starts.
 
+[What changed in 2.1 (Chinese)](docs/AOS-2.1.md) · Three new skills cover task handoffs, code quality and isolated experiments. Small changes need no task record. An authorized coordinator can save ongoing work in the existing project card. The eight data directories stay in place.
 
-AI coding tools write code and run commands, but they don't manage your files. Deliverables end up scattered across the workspace, knowledge gets saved in three contradictory copies, and constraints are lost when the session context is compressed. AOS addresses this layer: it gives your tools a set of conventions for where files go and where knowledge lives. These conventions are machine-checkable.
+## Which tools work with AOS?
 
-Your AI follows these rules inside an AOS workspace, regardless of which project it touches or which device it operates on once you authorize it. One deployment, everywhere.
+Compatibility depends on the coding assistant running inside the editor and the files it can access. The table distinguishes local AOS checks from features documented by other clients.
 
-Think of Jarvis in *Iron Man* — the suits change, Jarvis stays. Switch AI tools, and the structure and memory carry over.
-
-## What it provides
-
-**Directory charter**: 8 numbered directories, each with a one-line responsibility and key constraints written into AGENTS.md. Your AI checks the conventions before creating any file, so you stop repeating "don't put that there." Full rules for file placement and naming are in [docs/file-conventions.md](docs/file-conventions.md). A validator script (`scripts/check_placement.py`) scans for misplaced files, non-standard naming, and structural drift.
-
-**Pointer-table memory**: `04_MEMORY/INDEX.md` maps every topic to a one-line pointer plus a short description, with a 32KB per-file cap. State-type memory (project facts, preferences) overwrites old values with change notes; record-type memory (experience, pitfalls) is append-only. History that outgrows the cap gets trimmed into the log directory with a pointer left behind.
-
-**Dual-layer logs**: Process details live in your platform's session archives. Governance-level events (audits, incidents, decisions, deliveries) go into a human-readable log directory that moves with you across platforms.
-
-**Governance skills**: File placement rules, knowledge intake checks, subagent dispatch decisions, inspection workflows — each is an on-demand skill file with gotchas distilled from real incidents. Mistakes get baked back into the relevant skill rather than corrected via prompts.
-
-**Environment alignment**: A manifest registers all dependency components. Running one script on a new machine tells you what's missing and can auto-install it.
-
-For how these mechanisms work together, from instruction to delivery, see the [architecture reference](docs/architecture.md).
-
-## Platform support
-
-| Tier | Coverage | What you get |
+| Assistant | Where it finds instructions and skills | What we verified |
 |---|---|---|
-| Full adaptation | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) | Skills auto-discovery, context compression anchor, session indexing — everything |
-| Skill discovery | Codex and Antigravity | Workspace skills through `.agents/skills` |
-| Generic adaptation | Tools that read `AGENTS.md` | Directory charter, memory pointers, placement conventions and validators |
+| [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) | `AGENTS.md` and [`.agents/skills/`](https://learn.chatgpt.com/docs/build-skills) | The local CLI loaded user, repository and directory rules in order. A new session read the expected project card and skill in an isolated pilot. |
+| [Antigravity](https://antigravity.google/docs/rules/) | Workspace `AGENTS.md`, user rules and [`.agents/skills/`](https://antigravity.google/docs/skills/) | The local rules passed format validation. A new session read the expected project card and skill in an isolated pilot. |
+| [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) | `AGENTS.md` and [`.dsh/skills/`](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-filesystem/README.md) | The native loader kept subdirectory rules separate. Model authentication failed during the pilot, so the final response remains unverified. |
+| [GitHub Copilot in VS Code](https://code.visualstudio.com/docs/agent-customization/custom-instructions) | Supports workspace `AGENTS.md` | Start with repository rules. Cross-repository loading, skills and automation are untested here. |
+| [Claude Code](https://code.claude.com/docs/en/memory) | Ask it to read `AGENTS.md` if needed. In other repositories, an existing adjacent `CLAUDE.md` can import `@AGENTS.md`. | No end-to-end AOS test yet. No new file is needed at the AOS root. |
+| Other editors and plugins | Ask the assistant to open the root `AGENTS.md` and the relevant `SKILL.md`. | File access is enough to read the conventions. Validators also require permission to run commands. |
 
-Maintain AOS skills in `.dsh/skills/`. To enable local discovery for Codex and Antigravity, run `python scripts/align_environment.py --skill-bridge --apply` from the AOS root after checkout. Omit `--apply` to verify the link. Separate Git repositories may stop discovery at their own root.
+**Orca manages worktrees and launches assistants.** AOS provides a local preflight check and an optional [two-step launcher](#orca-launch-checks). Remote sessions need access to the same files to use local project cards and skill links.
 
-## Getting started
+## Quick start
 
-The fastest path: send this message to your AI tool (DSH, Claude Code, Codex, or any other):
+### 1. Open the repository root
 
-> Deploy AOS: clone https://github.com/MagicalYuYu/agent-operating-system to <your target path>, read the AGENTS.md at the repository root to understand the directory conventions, run `python scripts/check_placement.py` to validate the structure and fix any errors, then tell me the key conventions I should know about.
+Clone this fork from its **Code** menu. Start a new session in the directory containing `AGENTS.md` and `scripts/`. Try a read-only task before changing any files.
 
-Prefer manual steps:
+> Without writing files, tell me where temporary analysis files and the final report belong. Which rule files did you read? If you cannot access them, say what is missing.
 
-1. Use a tool that reads `AGENTS.md`. The validation scripts require Python 3.10+.
-2. Place the repository anywhere (referred to as `{AOS_ROOT}`). No hardcoded paths.
-3. Validate: `python scripts/check_placement.py`. Root is auto-derived from the script's location; override with `--root`. Exit code 1 means errors.
-4. Align environment (optional): edit `.dsh/skill-manifest.json` for your dependencies, then run `python scripts/align_environment.py`. Add `--apply` to install missing components.
-5. Create your first project: load skill `project-init` (two-file pattern AGENTS.md + README.md; the bundled `_example_*` projects were removed locally on 2026-12-26).
-6. Read the kernel: `AGENTS.md` (~90 lines) — charter, 4 iron rules, placement table, behavioral invariants.
+The assistant should distinguish reproducible files in `05_CACHE/` from deliverables in `07_EXPORTS/`. To check the directory layout, run the following with Python 3.10 or later.
 
-## Directory overview
+```sh
+python -B -X utf8 scripts/aos_audit.py
+python -B -X utf8 scripts/check_placement.py
+```
 
-| Directory | Purpose |
+A fresh clone can report zero projects because business repositories are managed separately. Here, `error=0` means the layout check found no errors.
+
+### 2. Share one skill directory
+
+DSH reads [`.dsh/skills/`](.dsh/skills/) directly. For Codex and Antigravity, create a local directory link once per checkout and verify it.
+
+```sh
+python -B scripts/align_environment.py --skill-bridge --apply
+python -B scripts/align_environment.py --skill-bridge
+```
+
+Look for `[OK]` and a count of 11. Reopen the workspace or refresh the skill list and look for `task-planning`. These commands only manage the link. Windows uses a directory junction, so check it again after moving the workspace. If you see `[CONFLICT]`, inspect the existing path before proceeding. Recursive deletion can destroy the source files.
+
+| Task | Skills |
 |---|---|
-| `01_PROJECTS/` | Project isolation (3 example projects included) |
-| `04_MEMORY/` | Single source of truth for state (INDEX.md pointer table) |
-| `05_CACHE/` | Agent intermediate artifacts (regenerable; never the sole copy) |
-| `06_LOGS/` | Append-only logs, platform-independent narrative layer |
-| `07_EXPORTS/` | Sole exit point for deliverables (per-project) |
-| `08_INBOX/` | Staging area for large external inputs (processed → relocated, pointer left) |
-| `09_REFERENCE/` | Single-copy knowledge base |
-| `99_ARCHIVE/` | Immutable history (read-only, append-only) |
-| `.dsh/skills/` | AOS skill sources listed in [skill-manifest.json](.dsh/skill-manifest.json) |
-| `scripts/` | check_placement / align_environment / session_analyzer / session_index_update |
-| `docs/` | Documentation |
+| Clarify requirements, test assumptions, delegate work and review independently | [task-planning](.dsh/skills/task-planning/SKILL.md) · [subagent-dispatch](.dsh/skills/subagent-dispatch/SKILL.md) |
+| Hand off work, track dependencies and verify revisions | [task-lifecycle](.dsh/skills/task-lifecycle/SKILL.md) |
+| Check implementation quality and test assumptions | [code-quality](.dsh/skills/code-quality/SKILL.md) · [experiment](.dsh/skills/experiment/SKILL.md) |
+| Set up a project and decide where files belong | [project-init](.dsh/skills/project-init/SKILL.md) · [file-placement](.dsh/skills/file-placement/SKILL.md) |
+| Find sources, verify claims and record reusable knowledge | [exa-search](.dsh/skills/exa-search/SKILL.md) · [knowledge-ingest](.dsh/skills/knowledge-ingest/SKILL.md) |
+| Inspect the workspace, manage idle sessions and coordinate machines | [inspection](.dsh/skills/inspection/SKILL.md) · [dual-machine](.dsh/skills/dual-machine/SKILL.md) |
 
-## Documentation
+Skills describe workflows. Search, remote access, parallel execution and scheduling require support from the corresponding tools. With local schedules configured, DSH and Codex handle eligible idle sessions separately. Antigravity gets a reminder for manual archiving.
 
-- [Architecture reference](docs/architecture.md) : how the system works, from components to end-to-end task flow
-- [Design rationale](docs/design-rationale.md) : why each design decision was made, with data and references
-- [File conventions](docs/file-conventions.md) : where every type of file goes, naming rules, lightweight vs. project tasks
-- [Migration from v1](docs/MIGRATION.md) : upgrade guide for v1 users, with a prompt to let AI handle the deployment
+## Separate repositories
 
-Full documentation is in Chinese; this README and the architecture reference have English versions. Remaining docs are being translated over time.
+When you open a business repository or an Orca worktree directly, the assistant may stop looking for rules and skills at that repository’s Git root. A user-level instruction can identify the project from the current directory and load the appropriate files from the primary AOS checkout. **You can leave personal preferences and project cards out of the business repository.**
 
-## Feedback
+1. Make sure Git is available. Follow the [local configuration examples](docs/MIGRATION.md#本机跨仓库入口与-orca) to fill in `.dsh/project-map.json` in the trusted primary AOS checkout. Each main checkout must be at its mapped path. Linked worktrees can live elsewhere. Prepare these nonempty files relative to the primary AOS root.
+   - Put preferences in `04_MEMORY/user/user_profile.md`.
+   - For each business project, put rules in `01_PROJECTS/<project>/AGENTS.md` and a card in `04_MEMORY/project/proj_<project>.md`. Use the map’s `project` value, replacing hyphens with underscores in the card filename. AOS itself needs no business project card.
+2. On Windows, generate candidate instructions in the primary checkout. Choose a new eight-digit date and short name for each run. The generator refuses to overwrite an existing directory.
 
-Found a problem or have a suggestion? Open an [Issue](https://github.com/MagicalYuYu/agent-operating-system/issues) or start a [Discussion](https://github.com/MagicalYuYu/agent-operating-system/discussions).
+```powershell
+python -B -X utf8 scripts/render_aos_entries.py 20261228_local
+```
 
-## License
+3. Review the files under `07_EXPORTS/aos_system/20261228_local/`. Back up your current instructions and merge the matching candidate into the active user rules. The generator only exports files. Installation is a separate step.
 
-MIT + additional terms (no standalone commercial repackaging). See [LICENSE](LICENSE).
+| Client | Default user entry |
+|---|---|
+| Codex | `~/.codex/AGENTS.md`. Check for a custom `CODEX_HOME` or an active `AGENTS.override.md` first. |
+| Antigravity | `~/.gemini/config/rules/aos-workspace.md`. Keep the `always_on` frontmatter. |
+| DSH | `~/.dsh/AGENTS.md`. Adjust for a custom `DSH_HOME`. |
+
+4. From the **target checkout**, run the absolute command in the generated instructions without changing directories. From the primary AOS root, you can run these two read-only checks directly.
+
+```sh
+python -I -S -B -X utf8 scripts/aos_context.py
+python -B -X utf8 scripts/check_orca_integration.py --all
+```
+
+The first command must exit successfully with both `matched` and `ready` set to `true` and a valid `rules_and_memory.protocol`. Otherwise, inspect the error or `warnings`, keep the client’s own rules and stop work that depends on private context. The second command checks registered Git worktrees and local resources without connecting to Orca. Neither command can prove a model read the files.
+
+**Did the new assistant find the right project?** Start a new session in the target directory. Compare the repository ID, project ID, primary worktree status and skill count with the local check. That confirms identity only. To test content access, choose a harmless acceptance criterion unique to an isolated test card. Ask the new assistant to describe the criterion without revealing the answer in your prompt.
+
+Keep raw JSON, private paths and real card contents out of shared chats. Branch rules still apply. Project cards are read-only by default. An authorized coordinator can update them using [version checks and an exclusive lock](scripts/aos_memory.py).
+
+From the primary checkout, run `python -I -S -B -X utf8 scripts/aos_doctor.py --all` for read-only diagnostics covering the framework, skills, Git worktrees and local Orca. The report separates failures, warnings and skipped checks. Unavailable optional skills appear under `optional_missing`. Missing required resources prevent readiness.
+
+### Orca launch checks
+
+Run this in the configured Windows checkout to verify local Orca registrations and the separately approved `.dsh/orca-launch.local.json`. The launcher expects the per-user Windows installation of the Orca CLI.
+
+```powershell
+python -I -S -B -X utf8 scripts/orca_checked_launch.py --check
+```
+
+`--check` creates no worktrees and launches no assistants. Registered repositories without launch permission show up as `CHECK EXCLUDED`. Selecting one explicitly fails. Approved repositories remain available. For automatic preflight, configure each project’s local setup command from the generated `orca/setup-command.txt`. Set it to run by default and wait for completion. **Orca can still start an assistant after setup fails.** When failure must stop a launch, use the two-step launcher described in the [workspace protocol](.dsh/workspace-entry.md). It creates the worktree first and requests a launch only after verification succeeds.
+
+## Moving to another machine
+
+| What you need | Where to recover it |
+|---|---|
+| Shared rules, 11 skill sources, scripts and tests | Clone this repository. Recreate the skill link and regenerate user instructions for the new paths. |
+| Business code, preferences and project state | Restore `01_PROJECTS/`, `04_MEMORY/user/` and `04_MEMORY/project/` from their own repositories or trusted backups. Recheck the project map and launch permissions. |
+| Temporary files, incoming material and deliverables | Keep only reproducible data in `05_CACHE/`. Stage inputs in `08_INBOX/` and back up deliverables from `07_EXPORTS/` separately. |
+| Decisions, references and history | Preserve append-only records in `06_LOGS/`, canonical references in `09_REFERENCE/` and immutable history in `99_ARCHIVE/` as needed. |
+
+[Git exclusions](.gitignore) cover local settings and most workspace data. Git still tracks `04_MEMORY/INDEX.md`, so review the index and rule changes for private details before committing. Manage chats, credentials, schedules and local Orca settings separately in their respective tools.
+
+[Architecture](docs/architecture.md) · [File conventions](docs/file-conventions.md) · [Migration guide](docs/MIGRATION.md) · [Upstream AOS](https://github.com/MagicalYuYu/agent-operating-system) · [MIT with additional terms](LICENSE)

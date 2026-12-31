@@ -8,10 +8,11 @@
 输出分级：每条违规带 [error]/[warn] 前缀，结尾汇总 error=N warn=M
 ROOT 默认按脚本自身位置推导（scripts/ 的上级目录），不依赖任何绝对路径；--root 可覆盖。
 """
-import ast, os, re, sys, time
+import argparse, ast, os, re, sys, time
 from pathlib import Path
 
-ROOT = Path(sys.argv[sys.argv.index("--root") + 1]) if "--root" in sys.argv else Path(__file__).resolve().parent.parent
+DEFAULT_ROOT = Path(__file__).resolve().parent.parent
+ROOT = DEFAULT_ROOT
 PROJECTS = ROOT / "01_PROJECTS"
 MEDIA_EXT = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".ico"}
 ARCHIVE_EXT = {".zip", ".7z", ".tar", ".gz"}
@@ -47,6 +48,46 @@ def iter_files(base: Path, max_depth=4):
         except (PermissionError, OSError):
             pass
 
+def configure_root(root: Path):
+    """更新检查根目录。导入脚本时不解析宿主 argv，便于离线测试和复用。"""
+    global ROOT, PROJECTS
+    ROOT = root.resolve()
+    PROJECTS = ROOT / "01_PROJECTS"
+
+
+def path_is_within(base: Path, candidate: Path) -> bool:
+    """返回 candidate 是否位于 base 内（含 base 本身），处理 Windows 盘符和大小写。"""
+    try:
+        candidate.relative_to(base)
+        return True
+    except ValueError:
+        return False
+
+
+def resolve_project_arg(value: str):
+    """把 --project 解析为 01_PROJECTS 下的现有目录，拒绝越界、文件和缺失路径。"""
+    if not value or not value.strip():
+        return None, "--project 需要项目名或项目相对路径"
+    raw = Path(value).expanduser()
+    if raw.is_absolute():
+        candidate = raw.resolve(strict=False)
+    else:
+        normalized = value.replace("\\", "/").strip("/")
+        if normalized.casefold().startswith("01_projects/"):
+            candidate = (ROOT / normalized).resolve(strict=False)
+        else:
+            candidate = (PROJECTS / normalized).resolve(strict=False)
+    if candidate == PROJECTS.resolve():
+        return None, "--project 必须指向具体项目目录，不能指向 01_PROJECTS 本身"
+    if not path_is_within(PROJECTS.resolve(), candidate):
+        return None, f"项目路径越界：{value}"
+    if not candidate.exists():
+        return None, f"项目不存在：{value}"
+    if not candidate.is_dir():
+        return None, f"项目路径不是目录：{value}"
+    return candidate, ""
+
+
 def git_tracked_root_files(pdir: Path):
     """仓库即项目（项目目录本身是 git 仓库根，如 dyl / commerce-agent）：返回根层受 git 跟踪的文件名集合。
     根层被跟踪的文件属于仓库自身布局（由 git 评审把关），不计"散落"；只对未跟踪文件判定。
@@ -56,19 +97,37 @@ def git_tracked_root_files(pdir: Path):
         return None
     try:
         import subprocess
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG_")}  # 规避本机 GIT_CONFIG_COUNT 有 VALUE 无 KEY 的坏环境
+        blocked_git_env = {
+            "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES",
+        }
+        env = {
+            k: v for k, v in os.environ.items()
+            if not k.startswith("GIT_CONFIG_") and k not in blocked_git_env
+        }  # 只读检查不能继承外部仓库和坏的 GIT_CONFIG_COUNT
+        env["GIT_OPTIONAL_LOCKS"] = "0"
         r = subprocess.run(["git", "-C", str(pdir), "ls-files", "-z"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30)
         if r.returncode != 0:
             return None
-        return {n for n in r.stdout.split("\0") if n and "/" not in n}
+        return {n.casefold() for n in r.stdout.split("\0") if n and "/" not in n}
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
 
 def check_project(pdir: Path):
     tracked = git_tracked_root_files(pdir)
+    if not pdir.is_dir():
+        v("项目路径不是目录", pdir, "→ --project 只能检查现有项目目录")
+        return
+    ag = pdir / "AGENTS.md"
+    readme = pdir / "README.md"
+    if not ag.is_file():
+        v("缺项目两件套", pdir, "→ 项目必须包含 AGENTS.md")
+    if not readme.is_file():
+        v("缺项目两件套", pdir, "→ 项目必须包含 README.md")
+    tracked = tracked or set()
     loose = [f for f in pdir.iterdir() if f.is_file() and f.name.lower() not in ROOT_ALLOWED_LOWER
-             and not (tracked and f.name in tracked)]
+             and f.name.casefold() not in tracked]
     if len(loose) >= 3:
         v("根层堆放", pdir, f"{len(loose)} 个散落文件 → 按类型入 docs/scripts/config/assets")
     for f in loose:
@@ -79,20 +138,23 @@ def check_project(pdir: Path):
             if re.match(r"^\d{4}", e.name) and not DATE_OK.match(e.name) and e.parent not in (pdir, pdir / "src"):
                 v("非标日期命名", e, "→ YYYYMMDD[_slug]")
             continue
-        in_src = "src" in e.parts
+        try:
+            rel = e.relative_to(pdir)
+        except ValueError:
+            continue
+        in_src = bool(rel.parts) and rel.parts[0].casefold() == "src"
         if in_src and e.suffix.lower() == ".log":
             v("src混入日志", e, "→ 06_LOGS/{project}/")
         elif in_src and e.suffix.lower() in MEDIA_EXT:
             is_runtime = e.parent.name.lower() in {"icons", "icon", "assets", "images"} or e.name.lower().startswith("logo") or "favicon" in e.name.lower()
             site_bundle = any((e.parent / m).exists() for m in ("index.html", "manifest.json", "CNAME"))  # 部署站点目录（静态站点/PWA bundle）内图片=运行时资产，豁免
-            rel_parts = e.parts[e.parts.index("src") + 1:]
+            rel_parts = rel.parts[1:]
             looks_doc = e.parent.name.lower() == "docs" or re.match(r"^(ui-|screen|shot)", e.stem, re.I) or rel_parts[:-1] == ()
             if not is_runtime and not site_bundle and looks_doc:
                 v("src混入文档图", e, "→ docs/media/（运行时图标/logo 豁免）")
         elif in_src and e.suffix.lower() in ARCHIVE_EXT:
             v("src混入压缩包", e, "→ backup/ 或解压后归位")
-    ag = pdir / "AGENTS.md"
-    if ag.exists():
+    if ag.is_file():
         text = ag.read_text(encoding="utf-8", errors="ignore")
         if not re.search(r"(运行|启动|run).{0,40}(命令|`)", text, re.I):
             v("缺命令地图", ag, "→ AGENTS.md 应列 build/test/run 各一条命令")
@@ -104,8 +166,10 @@ def check_top():
                "AGENTS.md", "README.md", "README.zh-CN.md", "LICENSE", "CHANGELOG.md",
                ".gitignore"}  # 2026-12-25：AOS 根即仓库根（01_PROJECTS/缓存/导出等内容不入库），.gitignore 为根层合法项
     harness = {"thinking-effort-loaded.json"}  # DSH 宿主插件写入工作区根的运行时标记（@hytime/dsh-thinking-effort），非 AOS 内容、已 .gitignore；检查器豁免（2026-12-25）
+    allowed_lower = {name.casefold() for name in allowed}
+    harness_lower = {name.casefold() for name in harness}
     for f in ROOT.iterdir():
-        if f.name not in allowed and f.name not in harness:
+        if f.name.casefold() not in allowed_lower and f.name.casefold() not in harness_lower:
             v("顶层散落", f, "→ 按归属入对应目录（仓库工件不入本目录树）")
     cache = ROOT / "05_CACHE"
     if cache.exists():
@@ -122,6 +186,9 @@ def check_top():
     agents = ROOT / ".agents"
     if os.path.lexists(agents):
         sys.dont_write_bytecode = True  # 只读检查不生成 __pycache__
+        scripts_dir = Path(__file__).resolve().parent
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
         from align_environment import is_link, skill_bridge
         if skill_bridge(ROOT) != 0:
             v("技能入口异常", agents, "→ 核对 .agents/skills 是否仅指向 .dsh/skills")
@@ -192,32 +259,67 @@ def check_scripts_smoke():
     sdir = ROOT / "scripts"
     if not sdir.exists():
         return
-    for f in sorted(sdir.glob("*.py")):
+    for f in sorted(sdir.rglob("*.py")):
+        try:
+            relative_parts = f.relative_to(sdir).parts
+        except ValueError:
+            continue
+        if any(part in SKIP_DIRS for part in relative_parts):
+            continue
         try:
             ast.parse(f.read_text(encoding="utf-8-sig", errors="replace"), filename=str(f))
         except SyntaxError as ex:
             v("脚本语法坏", f, f"ast.parse 失败：第 {ex.lineno} 行 {ex.msg}")
 
-def main():
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="AOS 文件落位校验器")
+    parser.add_argument("--root", help="AOS 根目录，默认按脚本位置推导")
+    parser.add_argument("--project", help="只检查 01_PROJECTS 下的项目名或相对路径")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    violations.clear()
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # 修 GBK 控制台乱码
     except (AttributeError, OSError):
         pass
-    if "--project" in sys.argv:
-        targets = [PROJECTS / sys.argv[sys.argv.index("--project") + 1]]
+    try:
+        args = parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    configure_root(Path(args.root).expanduser() if args.root else DEFAULT_ROOT)
+    if not ROOT.is_dir():
+        v("根目录缺失", ROOT, "→ --root 必须指向现有 AOS 根目录")
+        n_err = 1
+        print("检查 0 个项目")
+        print(f"违规 1 项:\n  {violations[0]}")
+        print(f"error={n_err} warn=0")
+        return 1
+
+    scoped_project = args.project is not None
+    targets = []
+    if scoped_project:
+        target, error = resolve_project_arg(args.project)
+        if error:
+            v("项目参数", args.project, error)
+        elif target is not None:
+            targets = [target]
     else:
-        targets = [d for d in PROJECTS.iterdir() if d.is_dir()] if PROJECTS.exists() else []
+        targets = sorted((d for d in PROJECTS.iterdir() if d.is_dir()), key=lambda p: p.name.casefold()) if PROJECTS.exists() else []
+        if not PROJECTS.exists():
+            v("项目根缺失", PROJECTS, "→ 新克隆尚未初始化项目时跳过项目扫描", sev="warn")
     for p in targets:
-        if p.exists():
-            check_project(p)
-    if "--project" not in sys.argv:
+        check_project(p)
+    if not scoped_project:
         check_top()
         check_memory_encoding()
         check_cache_ttl()
         check_scripts_smoke()
     n_err = sum(1 for x in violations if x.startswith("[error]"))
     n_warn = len(violations) - n_err
-    print(f"检查 {len(targets)} 个项目 + 顶层")
+    scope_label = " + 顶层" if not scoped_project else ""
+    print(f"检查 {len(targets)} 个项目{scope_label}")
     if violations:
         print(f"违规 {len(violations)} 项:")
         for line in violations:
@@ -225,7 +327,7 @@ def main():
     else:
         print("全部通过")
     print(f"error={n_err} warn={n_warn}")  # 结尾汇总行
-    sys.exit(1 if n_err else 0)  # 仅 error 触发退出码 1，warn 不影响
+    return 1 if n_err else 0  # 仅 error 触发退出码 1，warn 不影响
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

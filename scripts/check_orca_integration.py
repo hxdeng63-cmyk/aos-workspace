@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 import resolve_project as identity
 
 
@@ -35,8 +37,10 @@ def skills():
                          and name.casefold() not in files, "技能名称无效或重复")
         expected = f".dsh/skills/{name}/SKILL.md"
         identity.require(item.get("detect") == expected, "技能指针不指向对应的源文件")
-        files[name.casefold()] = probe(expected)
-    identity.require(files, "技能清单未声明任何项目技能")
+        required = item.get("required", True)
+        identity.require(type(required) is bool, "项目技能的 required 必须是布尔值")
+        files[name.casefold()] = {**probe(expected), "required": required}
+    identity.require(any(item["required"] for item in files.values()), "技能清单未声明必需项目技能")
     return files
 
 
@@ -51,21 +55,29 @@ def bridge_status():
 
 def check(info):
     project = info["project"]
-    files = {"global_rules": probe("AGENTS.md"), "preferences": probe("04_MEMORY/user/user_profile.md")}
+    files = {"protocol": probe(".dsh/workspace-entry.md"), "global_rules": probe("AGENTS.md"),
+             "preferences": probe("04_MEMORY/user/user_profile.md")}
     if project != "aos":
         files["project_rules"] = probe(f"01_PROJECTS/{project}/AGENTS.md")
         files["project_memory"] = probe(f"04_MEMORY/project/proj_{project.replace('-', '_')}.md")
     issues = [f"文件缺失、为空、重定向或不可读  {item['path']}"
               for item in files.values() if not item["ok"]]
+    skill_issues = []
     try:
         sources = skills()
     except identity.ERRORS as exc:
         sources = {}
-        issues.append(identity.failure(exc)["error"])
+        skill_issues.append(identity.failure(exc)["error"])
+    optional_missing = sorted(name for name, item in sources.items()
+                              if not item["ok"] and not item["required"])
     for item in sources.values():
-        if not item["ok"]:
-            issues.append(f"技能源文件不可用  {item['path']}")
-    return {**info, "ok": not issues, "files": files, "skills": sources,
+        if not item["ok"] and item["required"]:
+            skill_issues.append(f"必需技能源文件不可用  {item['path']}")
+    issues.extend(skill_issues)
+    available = {name: item for name, item in sources.items() if item["ok"]}
+    return {**info, "ok": not issues, "files": files, "skills": available,
+            "skills_ok": not skill_issues, "optional_missing": optional_missing,
+            "skill_count": len(sources),
             "root_skill_bridge": bridge_status(), "native_discovery": "not_tested",
             "context_loading": "not_tested", "issues": issues}
 
@@ -94,9 +106,10 @@ def report(data):
         if "error" in item:
             print("FAIL", item.get("expected_repository", ""), item.get("workspace", ""), item["error"])
             continue
-        passed = sum(s["ok"] for s in item["skills"].values())
         print("PASS" if item["ok"] else "FAIL", identity.describe(item),
-              f" 技能源文件 {passed}/{len(item['skills'])}")
+              f" 技能源文件 {len(item['skills'])}/{item['skill_count']}")
+        if item["optional_missing"]:
+            print("  可选技能不可用", *item["optional_missing"])
         if "workspaces" not in data:
             for link in item["files"].values():
                 print("  ", "OK" if link["ok"] else "FAIL", link["path"])

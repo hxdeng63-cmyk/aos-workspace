@@ -84,6 +84,31 @@ class WorkspaceTests(unittest.TestCase):
         for key in expected:
             self.invoke(self.linked, SETUP, extra={**expected, key: str(self.model)}, code=2)
 
+    def test_optional_skill_preserves_ready_without_extra_pointers(self):
+        path = self.root / fixtures.OPTIONAL_SKILL
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(path.unlink, missing_ok=True)
+        with fixtures.substitute(self.root / ".dsh/skill-manifest.json", fixtures.skill_manifest()):
+            for state in ("missing", "empty", "linked", "available"):
+                path.unlink(missing_ok=True)
+                if state == "linked":
+                    os.link(self.root / "04_MEMORY/credentials.json", path)
+                elif state != "missing":
+                    fixtures.write(path, "" if state == "empty" else "# extra")
+                with self.subTest(state=state):
+                    info = self.select(self.linked)
+                    self.assertTrue(info["ready"])
+                    self.assertEqual(info["warnings"], [])
+                    self.assertEqual(info["optional_missing"], [] if state == "available" else ["extra"])
+                    self.assertEqual("extra" in info["skills"], state == "available")
+                    if state != "available":
+                        self.assertNotIn(str(path), info["skills"].values())
+            path.unlink()
+            proc = subprocess.run([sys.executable, *FLAGS, self.root / "scripts" / SETUP],
+                                  cwd=self.linked, env=self.env, capture_output=True, timeout=20, check=True)
+            self.assertEqual(proc.stdout.decode().strip(), "AOS READY sample-web -> sample skills 1")
+            self.assertEqual(proc.stderr.decode().strip(), "AOS OPTIONAL extra")
+
     def test_missing_or_redirected_files_are_not_returned(self):
         for key, path in (("project_memory", self.card), ("protocol", self.root / ".dsh/workspace-entry.md"),
                           ("global_rules", self.root / "AGENTS.md")):
@@ -91,9 +116,10 @@ class WorkspaceTests(unittest.TestCase):
                 info = self.select(self.linked)
                 self.assertFalse(info["ready"])
                 self.assertNotIn(key, info["rules_and_memory"])
-                self.assertIn("DEGRADED", self.invoke(self.linked, SETUP)[1])
+                self.assertIn("DEGRADED", self.invoke(self.linked, SETUP, code=2)[1])
         with fixtures.substitute(self.root / fixtures.SKILL):
             self.assertEqual(self.select(self.linked)["skills"], {})
+            self.assertIn("DEGRADED", self.invoke(self.linked, SETUP, code=2)[1])
         with fixtures.substitute(self.linked / "AGENTS.md"):
             try:
                 (self.linked / "AGENTS.md").symlink_to(self.card)
@@ -179,6 +205,7 @@ with patch.object(Path, 'unlink', fail):
         baseline = self.invoke(self.linked, MEMORY, "version")[1].strip()
         args = ["publish", "--expected", baseline, "--reason", "合成变更"]
         self.invoke(self.linked, MEMORY, *args, data=b"no", code=2)
+        self.invoke(self.linked, MEMORY, *args, "--co", data=b"no", code=2)
         self.invoke(self.root, MEMORY, "version", code=2)
         for body in (b"", b"\xff", b"X" * 32768):
             self.invoke(self.linked, MEMORY, *args, "--coordinator", data=body, code=2)

@@ -1,6 +1,6 @@
 ﻿{
   "schema_version": "1.1",
-  "updated_at": "2026-12-26",
+  "updated_at": "2026-12-28",
   "purpose": "AOS 环境对齐清单（示例版）：新环境部署时由 scripts/align_environment.py 读取本清单，检测并补齐缺失组件。条目按需增删，示例值用 x.y.z 占位。",
   "notes": "①pin 字段：安装后补录版本/commit，多端对齐以 pin 为准（示例统一占位 x.y.z）；②新增用户级 skill 必须登记 user_skills；③本清单是唯一事实源；④修改本文件禁用 shell 字符串操作，只准 write/edit/python json；⑤组件名/安装命令替换为你实际使用的插件后，detect 路径风格保持不变（project-skill 相对 AOS 根，其余相对用户目录）",
   "components": [
@@ -9,6 +9,9 @@
     { "name": "project-init", "kind": "project-skill", "required": true, "detect": ".dsh/skills/project-init/SKILL.md", "install": null, "purpose": "新建项目两件套" },
     { "name": "task-planning", "kind": "project-skill", "required": true, "detect": ".dsh/skills/task-planning/SKILL.md", "install": null, "purpose": "意图澄清、分阶段规划、验证与续接" },
     { "name": "subagent-dispatch", "kind": "project-skill", "required": true, "detect": ".dsh/skills/subagent-dispatch/SKILL.md", "install": null, "purpose": "委派决策表" },
+    { "name": "experiment", "kind": "project-skill", "required": true, "detect": ".dsh/skills/experiment/SKILL.md", "install": null, "purpose": "隔离验证、可比实验与失败处理" },
+    { "name": "code-quality", "kind": "project-skill", "required": true, "detect": ".dsh/skills/code-quality/SKILL.md", "install": null, "purpose": "最小实现、回归测试与交付证据" },
+    { "name": "task-lifecycle", "kind": "project-skill", "required": true, "detect": ".dsh/skills/task-lifecycle/SKILL.md", "install": null, "purpose": "项目卡任务接力、依赖、占用与验收" },
     { "name": "inspection", "kind": "project-skill", "required": true, "detect": ".dsh/skills/inspection/SKILL.md", "install": null, "purpose": "双频巡检/缓存淘汰" },
     { "name": "dual-machine", "kind": "project-skill", "required": false, "detect": ".dsh/skills/dual-machine/SKILL.md", "install": null, "purpose": "多机协同扩展点说明" },
     { "name": "exa-search", "kind": "project-skill", "required": false, "detect": ".dsh/skills/exa-search/SKILL.md", "install": null, "purpose": "高质量搜索直调路径与渠道质量表" },

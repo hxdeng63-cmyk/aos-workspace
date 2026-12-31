@@ -16,6 +16,13 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 RESOLVE = "resolve_project.py"
 CHECK = "check_orca_integration.py"
 SKILL = ".dsh/skills/foo/SKILL.md"
+OPTIONAL_SKILL = ".dsh/skills/extra/SKILL.md"
+
+
+def skill_manifest():
+    return {"components": [
+        {"name": "foo", "kind": "project-skill", "detect": SKILL},
+        {"name": "extra", "kind": "project-skill", "detect": OPTIONAL_SKILL, "required": False}]}
 
 
 def write(path, value):
@@ -79,6 +86,7 @@ class IntegrationTest(unittest.TestCase):
         cls.mapping = cls.root / ".dsh/project-map.json"
         write(cls.mapping, {"version": 1, "repositories": cls.rows})
         write(cls.root / "AGENTS.md", "# AOS")
+        write(cls.root / ".dsh/workspace-entry.md", "# fixture")
         write(cls.root / "04_MEMORY/user/user_profile.md", "# 合成用户")
         write(cls.root / SKILL, "# foo")
         write(cls.root / ".dsh/skill-manifest.json", {"components": [
@@ -200,7 +208,7 @@ class IntegrationTest(unittest.TestCase):
             self.reject(self.web)
 
     def test_broken_resources_fail_check_only(self):
-        for relative in ("AGENTS.md", "01_PROJECTS/sample/AGENTS.md", "04_MEMORY/project/proj_sample.md",
+        for relative in ("AGENTS.md", ".dsh/workspace-entry.md", "01_PROJECTS/sample/AGENTS.md", "04_MEMORY/project/proj_sample.md",
                          "04_MEMORY/user/user_profile.md", ".dsh/skill-manifest.json", SKILL):
             with self.subTest(resource=relative), substitute(self.root / relative):
                 self.assertEqual(self.cli(RESOLVE, self.linked)["project"], "sample")
@@ -210,6 +218,31 @@ class IntegrationTest(unittest.TestCase):
         write(self.base / "external.md", "# unrelated")
         unsafe = {"name": "foo", "kind": "project-skill", "detect": "../external.md"}
         with substitute(self.root / ".dsh/skill-manifest.json", {"components": [unsafe]}):
+            self.cli(CHECK, self.linked, success=False)
+
+    def test_optional_skill_and_required_skill_are_independent(self):
+        with substitute(self.root / ".dsh/skill-manifest.json", skill_manifest()):
+            data = self.cli(CHECK, self.linked)
+            self.assertEqual(data["optional_missing"], ["extra"])
+            self.assertEqual(set(data["skills"]), {"foo"})
+            self.assertEqual(data["issues"], [])
+            self.assertNotIn(OPTIONAL_SKILL, json.dumps(data))
+            with substitute(self.root / SKILL):
+                data = self.cli(CHECK, self.linked, success=False)
+                self.assertFalse(data["skills_ok"])
+                self.assertEqual(data["optional_missing"], ["extra"])
+                self.assertEqual(data["skills"], {})
+
+    def test_malformed_optional_declarations_fail_closed(self):
+        for change in ({"required": "false"}, {"required": 0}, {"required": None},
+                       {"detect": "../outside"}, {"name": "FOO", "detect": ".dsh/skills/FOO/SKILL.md"}):
+            manifest = skill_manifest()
+            manifest["components"][1].update(change)
+            with self.subTest(change=change), substitute(self.root / ".dsh/skill-manifest.json", manifest):
+                data = self.cli(CHECK, self.linked, success=False)
+                self.assertEqual(data["skills"], {})
+                self.assertEqual(data["optional_missing"], [])
+        with substitute(self.root / ".dsh/skill-manifest.json", {"components": []}):
             self.cli(CHECK, self.linked, success=False)
 
     def test_read_only(self):

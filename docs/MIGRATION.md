@@ -1,5 +1,15 @@
 # 从 AOS v1 迁移到 v2
 
+本分支现为 2.2。下文保留 v1 对照，安装时使用本分支的仓库地址。
+
+## 从 2.1 升级
+
+1. 保留业务仓库、项目卡、本机映射与启动许可，先核对未提交改动。等在途项目卡写入结束后，一起更新框架脚本、技能和规则。旧任务沿用原流程，无需批量改卡。
+2. 在主 AOS 根运行 `python -B -X utf8 scripts/aos_audit.py` 和 `python -I -S -B -X utf8 scripts/aos_doctor.py --all`，按[检查说明](AOS-2.1.md)复核警告和跳过项。新克隆需另行恢复本机配置。
+3. 获准使用 Orca 协作时，按 [2.2 任务接力](AOS-2.2.md) 在新 L3 任务上验证接单、退回、复验和签收。项目卡一旦含有 Orca 记录，回退前须核实旧版读卡兼容性。
+
+从 2.0 升级时，先阅读 [2.1 升级和验证](AOS-2.1.md)。
+
 v1（2026 年中发布，TRAE 平台）已冻结在 tag `v1.1.0`。v2 是一次重写：底层从 TRAE 迁移到 DeepSeek Harness（DSH），目录结构精简，运行方式有较大变化。本文帮你完成迁移。
 
 ## v2 与 v1 的核心区别
@@ -14,7 +24,7 @@ v1 的思路在当时的条件下是合理的：无原生运行时的平台上�
 |---|---|---|
 | 00_BOOT/ | 已移除 | 系统状态→分布式状态+日志；技能注册表→平台原生发现；循环引擎→goal 自动续跑 |
 | 01_PROJECTS/ | 01_PROJECTS/ | 保留，项目模板从四件套简化为两件套（AGENTS.md + README.md） |
-| 02_SANDBOX/ | 已移除 | 由 DSH 原生沙箱承担 |
+| 02_SANDBOX/ | 已移除 | 按 `experiment` 选择临时目录或宿主提供的隔离环境 |
 | 03_TOOLS/ | 已移除 | 第三方组件→用户级 skills；自研脚本→仓库 scripts/ |
 | 04_MEMORY/ | 04_MEMORY/ | 保留，INDEX.md 改为指针表并新增分组 |
 | 05_CACHE/ 06_LOGS/ 07_EXPORTS/ 08_INBOX/ 09_REFERENCE/ 99_ARCHIVE/ | 同名保留 | 职责约定基本延续，细节见 AGENTS.md 目录宪章 |
@@ -25,8 +35,8 @@ v1 的思路在当时的条件下是合理的：无原生运行时的平台上�
 
 把下面这段话直接发给你在用的 AI 工具（DSH、Claude Code、Codex 等均可）：
 
-> 请帮我部署 AOS 2.0 个人文件治理框架：
-> 1. 克隆 https://github.com/MagicalYuYu/agent-operating-system 到我的工作目录（或我指定的路径）
+> 请帮我部署 AOS 2.2 个人文件治理框架。
+> 1. 使用我指定的 AOS 2.2 仓库，在目标工作目录检出该版本
 > 2. 阅读仓库根目录的 AGENTS.md，理解目录宪章与落位约定
 > 3. 运行 `python scripts/check_placement.py` 验证结构，如有报错按提示修复
 > 4. 告诉我后续使用时需要注意的约定要点（不超过 5 条）
@@ -37,7 +47,7 @@ v1 的思路在当时的条件下是合理的：无原生运行时的平台上�
 ### 路径二：DSH 手动部署（完整体验）
 
 1. 安装 DSH Desktop（[官方下载](https://www.deepseek.com/en/harness/)）
-2. `git clone https://github.com/MagicalYuYu/agent-operating-system.git`（或下载 Release 包）到任意路径
+2. 从本分支的 Code 菜单复制地址并克隆到目标路径
 3. 用 DSH 打开该目录，AGENTS.md 与 `.dsh/skills/` 会被自动发现加载
 4. 跑一次 `python scripts/check_placement.py` 确认结构完整
 
@@ -77,7 +87,7 @@ Git 只同步框架。换机后，先从可信的私人备份恢复用户偏好�
 {"version":1,"repositories":[{"id":"home","project":"aos","path":"."},{"id":"demo","project":"demo","path":"01_PROJECTS/demo"}]}
 ```
 
-只有已获得本机启动授权时，才配置 `.dsh/orca-launch.local.json`。核对主目录的实际绝对路径并逐项确认授权名单。启动器要求它与已登记的仓库标识集合一致。缺失、重复或不一致时停止，禁止直接根据映射自动授予权限。
+迁移时，按已有授权核对 `.dsh/orca-launch.local.json` 的主目录绝对路径和许可名单。许可列表须为已登记标识的非空子集。未获许可的登记项显示 `CHECK EXCLUDED`，不影响其他获准仓库。单独指定未获许可的仓库会被拒绝。配置缺失、重复或含未知标识时停止，禁止从登记表批量补授权。本机新建或首次导入的正式项目按 [project-init](../.dsh/skills/project-init/SKILL.md) 逐仓自动接入。
 
 ```json
 {"primary":"D:/example/aos","approved":["home","demo"]}

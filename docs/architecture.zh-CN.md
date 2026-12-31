@@ -1,12 +1,12 @@
-# AOS 2.0 架构参考
+# AOS 2.2 架构参考
 
 [English](architecture.md)
 
-> 版本 2.0.0-rc.1 ｜ 本文说明 AOS 由哪些部分组成、每个机制怎么运转、各部分如何协同；约定的背景与设计依据见 [design-rationale.md](design-rationale.md)。
+> 版本 2.2.0 ｜ 本文说明 AOS 由哪些部分组成、每个机制怎么运转、各部分如何协同；约定的背景与设计依据见 [design-rationale.md](design-rationale.md)。
 
 ## 1. 总览：治理层与运行时
 
-AOS 是运行在类 Claude Code agent harness 上的个人文件治理层。harness 提供运行时：调度、编排、沙箱、记忆通道；AOS 提供数据治理与工作流约定：东西放哪、知识存哪、状态记哪。治理层不执行任何东西，一切文件读写、命令执行、子代理派发都由运行时完成。两层靠 AGENTS.md 这份约定文件连接：harness 在会话启动时读取它，内容随会话常驻并约束后续操作，AOS 目录树则是这些约定作用的数据面。
+AOS 在不同助手之间共享文件约定、任务记录和验收条件。宿主负责运行命令、启动 Agent 和投递消息。宿主加载 `AGENTS.md` 后，助手可以按约定调用 AOS 脚本，检查工作区并记录已核实的任务交接。
 
 ```mermaid
 graph TB
@@ -16,7 +16,7 @@ graph TB
     RT2["命令执行与沙箱"]
     RT3["会话档案：episodic 细节层"]
   end
-  subgraph AOS["AOS 治理层（约定与脚本，不执行）"]
+  subgraph AOS["AOS 治理层（约定与脚本）"]
     K["AGENTS.md 内核 + context-anchor 锚点"]
     C["八个编号目录（数据落位）"]
     S[".dsh/skills（按需知识）"]
@@ -26,11 +26,11 @@ graph TB
   RT2 -->|"文件读写发生在目录树内"| C
   K -->|"指针表与速查表"| C
   K -->|"触发词命中时加载"| S
-  P -->|"只读扫描与幂等追加"| C
+  P -->|"只读检查与授权更新"| C
   RT3 -.->|"重要会话摘一行入叙事层"| C
 ```
 
-平台适配分两档。DeepSeek Harness（DSH）为完整适配，skills 自动发现与按需加载、压缩锚点重注入、会话索引脚本全部可用；任何读取 AGENTS.md 约定的工具（Claude Code、Codex 等）为通用适配，目录宪章、指针表记忆、落位约定与校验脚本同样生效。脚本需要 Python 3.10+。
+各宿主的实际能力和验证范围见[兼容性说明](../README.zh-CN.md)。框架脚本需要 Python 3.10 或更新版本。
 
 ## 2. 目录详解
 
@@ -49,7 +49,7 @@ graph TB
 | `.dsh/` | 治理配置区 | 维护者编辑，harness 与 agent 读取 | context-anchor ≤30 行；skill-manifest.json 是环境清单唯一事实源 |
 | `scripts/` | 校验与工具脚本 | 用户或 agent 调用，结果回终端或 06_LOGS | 检测模式全部只读；align_environment 加 --apply 时才改动环境；AOS 根按脚本自身位置推导 |
 
-`.dsh/` 下三个成员各管一段：context-anchor.md 是压缩锚点；skills/ 存放七个治理技能（见第 5 节）；skill-manifest.json 登记环境组件。02 与 03 编号在 v1 中另有用途，v2 目录树未占用，沿革见 [MIGRATION.md](MIGRATION.md)。
+`.dsh/` 下的 `context-anchor.md` 用于压缩恢复，`workspace-entry.md` 规定工作区的访问和写入范围，`skills/` 存放 11 个技能，`skill-manifest.json` 登记环境组件。02 与 03 编号在 v1 中另有用途，v2 目录树未占用，沿革见 [MIGRATION.md](MIGRATION.md)。
 
 ## 3. 核心机制怎么运转
 
@@ -108,7 +108,7 @@ quicktask 判定：任务无部署物、无独立 repo、产出少于 10 个文�
 | 产出形态 | 去向 |
 |---|---|
 | 有交付物（报告、脚本、图） | `07_EXPORTS/quicktasks/{YYYYMMDD}_{slug}/` |
-| 仅中间过程文件 | `05_CACHE/quicktasks/{YYYYMMDD}_{slug}/` |
+| 仅中间过程文件 | `05_CACHE/quicktask/{YYYYMMDD}/` |
 | 结论有长期价值 | 提炼进 `09_REFERENCE/{domain}/`，原目录留指针 |
 | 纯问答、无文件 | 不归档；值得记的偏好进 04_MEMORY |
 
@@ -145,7 +145,7 @@ harness 不断增强运行时能力（子代理调度、后台任务、定时任
 |---|---|---|
 | 1 | 用户指令进入会话，约定与锚点已在上下文中 | harness / AGENTS.md / context-anchor |
 | 2 | 判定任务形态：单会话、产出少于 10 文件、无部署物，定为 quicktask 并命名 {YYYYMMDD}_{slug} | file-placement skill |
-| 3 | 落盘前查速查表：报告归 07_EXPORTS/quicktasks/，中间产物归 05_CACHE/quicktasks/ | AGENTS.md 速查表 |
+| 3 | 落盘前查速查表：报告归 07_EXPORTS/quicktasks/，中间产物归 05_CACHE/quicktask/ | AGENTS.md 速查表 |
 | 4 | 调研执行：先验搜索渠道归属，关键结论回原文核对；抓取片段与整理笔记写入当日缓存目录 | knowledge-ingest / exa-search / 05_CACHE |
 | 5 | 有长期价值的结论入库：写 09_REFERENCE/{domain}/{topic}.md，头部记来源 URL 与日期，_index.md 加一行指针；入库四问逐条过 | 09_REFERENCE / knowledge-ingest |
 | 6 | 报告写入交付目录 | 07_EXPORTS |
@@ -156,7 +156,9 @@ harness 不断增强运行时能力（子代理调度、后台任务、定时任
 
 ## 5. 工具参考
 
-### scripts/（4 个）
+### 常用脚本
+
+[2.1 操作指南](AOS-2.1.md) 说明 `aos_audit.py` 框架审计、`aos_doctor.py` 本机诊断和常规任务交接。[2.2 操作指南](AOS-2.2.md) 说明新建 L3 任务可选的 Orca 接力流程。协调者用 `aos_orca_receipt.py` 核对原生消息，通过 `aos_tasks.py` 记录事件。`aos_orca_gate.py` 检查独审结论和交付版本，接收方签收后才能启动依赖任务。
 
 | 脚本 | 用途 | 调用方式 | 关键参数与退出码 |
 |---|---|---|---|
@@ -165,12 +167,16 @@ harness 不断增强运行时能力（子代理调度、后台任务、定时任
 | session_analyzer.py | 会话档案结构摘要：token、工具分布、错误、耗时 | `python scripts/session_analyzer.py [--sessions DIR] [--workspace NAME] [会话目录名]` | 需 `pip install zstandard`；缺省取压缩体积最大的会话 |
 | session_index_update.py | 重要会话自动追加进索引 | `python scripts/session_index_update.py [--sessions DIR] [--workspace NAME] [--index FILE]` | 幂等追加，单次上限 30 行，只写自动小节；`--index` 指定目标文件 |
 
-### .dsh/skills/（7 个）
+### .dsh/skills/（11 个）
 
 | skill | 管什么 | 何时触发 |
 |---|---|---|
 | file-placement | 三道闸判定、项目内骨架、类型映射、quicktask 与建项目阈值 | 创建、下载、产出任何文件前；判定存疑时 |
 | knowledge-ingest | 入库四问、调研渠道纪律、入库格式 | 用户提供 URL 或文件，要求入库、调研、沉淀知识 |
+| task-planning | 澄清目标、优先验证关键假设 | 结果有歧义或存在多阶段依赖 |
+| task-lifecycle | 任务依赖、接力、返工与验收 | 跨会话或多人分工 |
+| code-quality | 复用、实现和回归验证 | 开发与代码审查 |
+| experiment | 证伪假设、隔离实验 | 需要比较方案或验证前提 |
 | subagent-dispatch | 是否委派、委派形态选择、成本路由、质量门禁载体 | 任务开始前判断自己做还是委派、用哪种形态 |
 | inspection | 双频巡检流程、缓存清理清单、AGENTS.md 防蠕变 | 用户要求巡检或清理；距轻审超 4 周、深审超 12 周 |
 | project-init | 新建项目两件套与项目记忆初始化 | 用户要求新建或导入项目 |
@@ -179,4 +185,4 @@ harness 不断增强运行时能力（子代理调度、后台任务、定时任
 
 ## 6. 与其他文档的关系
 
-本文（architecture.md）讲系统怎么运转：组成部分、机制流程、协同方式。docs/ 下另外三份各管一段：[design-rationale.md](design-rationale.md) 讲每个设计主张的背景与依据；[file-conventions.md](file-conventions.md) 是落位细则的完整文本，覆盖每类文件的归宿与目录命名，file-placement skill 是同一约定的运行时形态；[MIGRATION.md](MIGRATION.md) 是 v1 用户的升级指南，含目录对照与代部署提示词。仓库根 [README.md](../README.md) 负责上手与部署；AGENTS.md 是约定本身，本文是对它的展开说明。
+本文（architecture.md）讲系统怎么运转：组成部分、机制流程、协同方式。相关背景文档包括 [design-rationale.md](design-rationale.md) 讲每个设计主张的背景与依据；[file-conventions.md](file-conventions.md) 是落位细则的完整文本，覆盖每类文件的归宿与目录命名，file-placement skill 是同一约定的运行时形态；[MIGRATION.md](MIGRATION.md) 是 v1 用户的升级指南，含目录对照与代部署提示词。仓库根 [README.md](../README.md) 负责上手与部署；AGENTS.md 是约定本身，本文是对它的展开说明。

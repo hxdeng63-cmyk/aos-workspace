@@ -1,19 +1,21 @@
-# AOS 2.0 — Agent Operating System
+# AOS 2.2 — Agent Operating System
 
 @.dsh/context-anchor.md
 
-> 版本 2.0.0-rc.1 | 2026-10-07 | 本文件硬上限 200 行，溢出内容必须降级为 skill
+> 版本 2.2.0 | 2026-12-31 | 本文件硬上限 200 行，溢出内容必须降级为 skill
 > 前身：AOS v1（已冻结归档）
 
 ## 定位
 
-AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**harness 提供运行时（调度、编排、沙箱、记忆通道），AOS 提供数据治理与工作流约定**。规则只写不变量，一切按需知识通过指针表和 skills 检索。
+AOS 是跨编程助手的个人文件治理层。宿主提供实际运行能力，AOS 维护共享约定和可核验的交接记录。核心规则写在这里，按需从指针表读取技能。Orca 多 Agent 接力与验收见 [AOS 2.2](docs/AOS-2.2.md)。
 
 ## 任务入口
 
 - 下列路径相对 AOS 根目录。会话首次回复前和压缩恢复时，若存在则读取 `04_MEMORY/user/user_profile.md`，沿用最新明确偏好。宿主不展开 `@` 时按路径读取所需规则。
 - 本次授权适用于所有代理与默认动作。只读或不落盘时不写文件，实验、日志、记忆和压缩恢复也不例外。仅要方案就止于方案。解释会改变结果的歧义，给出具体差异和建议，只暂停待裁决的部分。
 - 目标清楚、低风险且可撤回的小改直接做并核验。涉及目标歧义、拟替换指定做法、方案或实验、多阶段依赖、主观方向、重大决策或纠偏续接时，先读 `.dsh/skills/task-planning/SKILL.md`，按需应用。用用户原始目标和例子验收，明确未验证项。
+
+- 实现和审查代码时按 `code-quality` 选择验证范围。关键假设需实测时用 `experiment`。多 Agent 或跨会话接力用 `task-lifecycle`。简单任务不建记录，正式项目卡只由获授权主协调者按工作区协议更新。
 
 ## 铁律（4 条，平台无关）
 
@@ -73,7 +75,10 @@ AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**ha
 | 凭据 | `04_MEMORY/credentials.json`（引用 id，不复制 value；禁止上传公开仓库） |
 | 知识入库/调研方法 | skill: knowledge-ingest |
 | 委派、并行设计与独立审查 | `.dsh/skills/subagent-dispatch/SKILL.md` |
-| 新建项目 | skill: project-init |
+| 任务接力、依赖与验收 | `.dsh/skills/task-lifecycle/SKILL.md` |
+| 开发质量和回归检查 | `.dsh/skills/code-quality/SKILL.md` |
+| 隔离试验与候选比较 | `.dsh/skills/experiment/SKILL.md` |
+| 在本机 `01_PROJECTS` 新建、首次克隆／拉取或导入正式项目 | 按 [project-init](.dsh/skills/project-init/SKILL.md) 自动完成 AOS 与 Orca 接入并核验，旧仓日常 `pull` 不触发 |
 | 文件放哪/轻量任务归档/是否建项目 | skill: file-placement |
 | 定期巡检、缓存清理、DSH 与 Codex 自动归档、Antigravity 手动归档提醒（15 天） | `.dsh/skills/inspection/SKILL.md` |
 | 多机协同（可选扩展） | skill: dual-machine（扩展点说明，见 docs/design-rationale.md） |
@@ -81,7 +86,7 @@ AOS 是运行在类 Claude Code agent harness 上的个人文件治理层：**ha
 ## 行为不变量
 
 1. **对抗审查**：重大方案/高风险改动必须以独立上下文（fork 子代理或审查团队 review）做红队；写码者不认证自己的 diff
-2. **两次纠正**：同一错误两次纠正失败 → 写 3-5 行简报，建议新会话贴入。载体是 feedback 同名条目：条目**第二次**更新时，回复必须附「建议新会话」提示；纠正计数不依赖模型记忆
+2. **两次纠正**：同一错误两次纠正失败时给 3–5 行简报并提示「建议新会话」。按 `task-planning` 用相同反例和可查证的纠正记录计数。只读时只在对话交接
 3. **模型路由**：低推理批量任务（枚举/统计/文本整理/识图）路由低成本批量模型；强推理与决策用主模型
 4. **批量清理**：批量模型产 manifest → 主会话复核 → 用户终审；唯一副本先异地备份+哈希校验
 5. **运行时数据禁区**：生产服务运行时数据、数据库、日志内容绝不动

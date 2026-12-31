@@ -56,11 +56,6 @@ def context(*, setup=False):
     status = health.check(info)
     warnings = []
     files = {}
-    entry = health.probe(".dsh/workspace-entry.md")
-    if entry["ok"]:
-        files["protocol"] = str(identity.ROOT / entry["path"])
-    else:
-        warnings.append("协作约定不可用，不自动扩展上下文")
     for key, item in status["files"].items():
         if item["ok"]:
             files[key] = str(identity.ROOT / item["path"])
@@ -68,13 +63,12 @@ def context(*, setup=False):
             warnings.append(f"{key} 不可用，跳过该项，不猜测替代文件")
     skills = {name: str(identity.ROOT / item["path"])
               for name, item in status["skills"].items() if item["ok"]}
-    if not status["skills"]:
-        warnings.append("技能清单不可用，停用技能指针")
-    elif len(skills) != len(status["skills"]):
-        warnings.append("部分技能不可用，只使用已验证的源文件")
+    if not status["skills_ok"]:
+        warnings.append("技能清单或必需技能不可用，暂停自动加载")
     branch = local_rules(Path(info["workspace"]), cwd, warnings)
-    return {**info, "matched": True, "ready": not warnings, "rules_and_memory": files,
+    return {**info, "matched": True, "ready": status["ok"] and not warnings, "rules_and_memory": files,
             "workspace_rule_candidates": branch, "skills": skills, "warnings": warnings,
+            "optional_missing": status["optional_missing"],
             "shared_state": "read_only_by_default", "native_discovery": "not_tested",
             "agent_loading": "not_tested"}
 

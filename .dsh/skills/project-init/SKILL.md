@@ -1,33 +1,49 @@
 ---
 name: project-init
-description: "[治理] 在 01_PROJECTS 下新建/导入项目时使用。触发条件：用户要求新建/导入项目，或为项目建 git 远端。v1 六步流程的极简版 + 远端归属必问（GitHub 个人 / Gitea 公司）。"
+description: "[治理] 用户要求在 01_PROJECTS 新建、首次克隆或拉取、导入正式项目时，自动完成项目初始化、AOS 映射和本机 Orca 接入。为项目建 Git 远端时也用本技能核对归属。"
 ---
 
-# 新建项目（两件套）
+# 新建和导入项目
 
 ## 流程
 
-0. **先问远端归属（必做，先于一切建仓动作）**：明确问用户「这个项目的 git 远端走 GitHub（个人）还是 Gitea（公司），还是暂不建远端？」速查表见下节。用户没回答 = 不建远端、不 `git init`、不推送，只建本地目录；不得按项目内容自行猜测默认值。
-1. `01_PROJECTS/{name}/` 建目录
-2. 写 `AGENTS.md`（项目级指令：项目定位、技术栈事实、约束、敏感信息表只引用 credentials.json 的 id）。**头部项目状态段必须写明远端仓库 URL 与归属**：GitHub（个人）/ Gitea（公司）/ 仅本地
-3. 写 `README.md`（基本信息）
-4. `04_MEMORY/project/proj_{name}.md` 建项目记忆 + INDEX.md 加一行指针
-5. 按用户回答建远端并首次推送（见速查表）。用户对「走哪个远端」的回答即视为建**私有**远端 + 首次 push 的授权；若用户要的是**公开**仓库，再按 AGENTS.md 行为不变量 7「对外发布门禁」单独确认
+0. **先核对远端归属**。新建仓库前问清「这个项目的 Git 远端走 GitHub（个人）还是 Gitea（公司），还是暂不建远端？」未回答只建本地目录，不 `git init`、不建远端、不推送。导入用户已指定的现有仓库时核对来源和归属，保留原远端，不重复建仓或推送。归属不明或拟更换远端时先问。
+1. 在 `01_PROJECTS/{name}/` 新建或导入。正式 Git 项目先按下节核对拟用的本机名称和项目卡归属。保留已有文件、仓库规则和本地改动，只补缺项。
+2. 项目根 `AGENTS.md` 写项目定位、技术栈事实和约束，敏感信息只引用凭据 id。头部项目状态段写去除凭据后的远端 URL 与归属，或标明仅本地。
+3. 项目根 `README.md` 写基本信息。
+4. 由获授权主协调者核对 `04_MEMORY/project/proj_{name}.md`（项目名中的 `-` 换成 `_`）。新项目确认无同名卡后独占新建，在 `04_MEMORY/INDEX.md` 补齐指针。已有卡复用，需更新时按[工作区协议](../../workspace-entry.md)核对版本并加锁。执行者只回报建议。
+5. 仅对新建远端按用户回答建库并首次推送（见速查表）。用户对「走哪个远端」的回答即视为建**私有**远端和首次 push 的授权。**公开**仓库仍按 AGENTS.md 行为不变量 7「对外发布门禁」单独确认。
 6. `06_LOGS/{name}/` 追加一行立项记录（含远端归属）
+7. 在主 AOS 用 `python -B -X utf8 scripts/check_placement.py --project <项目目录名>` 核对项目两件套与实际检查范围。正式 Git 主仓继续执行下节，完成核验才可报告接入成功。
 
-## 远端归属速查（用户 2026-12-25 定规：每次新建项目必问，不得默认）
+## 本机自动接入 AOS 与 Orca
 
-| 归属 | 主机 | 账号 | 仓库地址形态 | 建仓方式 | 认证 |
-|---|---|---|---|---|---|
-| GitHub（个人） | github.com | `hxdeng63-cmyk` | `https://github.com/hxdeng63-cmyk/{repo}.git` | `gh repo create {repo} --private --source <项目目录> --remote origin`（gh 已登录该账号） | Windows 凭据管理器已存 `git:https://github.com` |
-| Gitea（公司） | `gitea.yijingcv.cn:8443` | `andy` | `https://gitea.yijingcv.cn:8443/andy/{repo}.git` | 网页 `https://gitea.yijingcv.cn:8443/repo/create` → 私有 → **不勾**初始化 README → `git remote add origin <url>` | 凭据管理器已存 `git:https://gitea.yijingcv.cn:8443` |
-| 仅本地 | — | — | 无远端 | 不建远端；AGENTS.md 标「仅本地」 | — |
+用户明确要求新建、首次克隆（拉取）或导入项目，且项目按落位规则成为本机 `01_PROJECTS` 下的正式 Git 主仓时，经办 Agent 在该任务内逐仓自动接入，无需另等配置指令。旧仓日常 `git pull`、临时克隆、资料目录、陌生仓库和关联工作树不触发。不扫描目录或登记表扩大范围，不安装后台监控。用户明确拒绝、撤销或限制的项目保持原状。
 
-- 现有归属：commerce-agent → GitHub（个人）；dyl → Gitea（公司）；tcl / lule 不是 git 仓库（资产与文档面，被根 .gitignore 排除）。
-- AOS 根仓库（`D:\dsh-work`）的远端独立于各项目（用户 2026-12-25 定）：`origin` = 自己的私有库 `https://github.com/hxdeng63-cmyk/aos-workspace.git`（GitHub 个人）；`upstream` = 上游公开仓库 `https://github.com/MagicalYuYu/agent-operating-system.git`（只读拉更新，**严禁 push**）。日常 `git push` 走 origin。
-- 「看起来像公司项目」不是默认依据：个人项目放公司 Gitea、公司项目放个人 GitHub，都先问。
-- 用户 2026-12-25 补充：个人 GitHub 是常态选择，Gitea（公司）按项目在出现需求时由用户指定——新建项目仍按第 0 步问一次，不据此默认。
-- 嵌套仓库与根仓库互不可见（根 `.gitignore` 排除 `01_PROJECTS/*`），不需要 submodule。
+1. **核对主仓和映射。** 在主 AOS 核实目标绝对路径与 Git 主仓一致，排除重定向。在 `.dsh/project-map.json` 中复用或仅补本仓的 `id`、`project`、`path`。`id` 对应仓库末级目录名，`project` 对应 `01_PROJECTS` 下的项目目录名，`path` 是从 AOS 根起算、用正斜杠分隔的相对路径。
+   - 写入前按 [映射校验逻辑](../../../scripts/resolve_project.py) 检查完整候选表。标识和每级本地目录名均应匹配 `[A-Za-z0-9][A-Za-z0-9_-]*`，业务项目不得用 `aos`。仓库标识忽略大小写后唯一，项目名忽略大小写并将连字符转为下划线后不得与其他项目共用一张卡。
+   - 名称不合规、路径或归属冲突时保留原表，报告冲突并建议可用的本地名，不擅自移动已有仓库。核对原表未变后再按根规则写入，保留其他条目。
+2. **核对就绪状态。** 在实际主仓根按本机条件入口运行主 AOS 的 `aos_context.py`。要求退出码为 0，`matched`、`ready`、`primary` 均为 true，路径、仓库、项目、协议和项目卡指针均与目标一致。不得调用业务仓内的同名脚本。
+3. **登记主仓。** 在 Orca 本机环境按绝对路径查重，缺失时添加该已有 Git 主仓，回读唯一路径、仓库 ID 和主工作树归属。先核对现有钩子。如有自定义 Setup、明确禁用或仓内配置冲突，保留原值并报告，暂停该仓后续接入。未经确认不替换、拼接或执行未知脚本。
+4. **配置 Orca。** 在「项目设置 → 钩子与清理 → 工作树挂钩」中核对 `hookSettings.mode=auto`。将下方生成并核对的 Setup 命令填入本机项目设置脚本（`hookSettings.scripts.setup`），设 `setupRunPolicy=run-by-default` 和 `setupAgentStartupPolicy=wait-for-setup`。已符合的设置直接复用。保留其他钩子和设置，不写业务仓配置，不改全局默认。保存后重新打开或通过接口回读实际脚本和两项策略。
+5. **核验并添加单仓许可。** 回到主 AOS 根目录，以下脚本均用生成 Setup 命令时的可信 Python、相同隔离参数及主 AOS 脚本绝对路径。`--repo` 使用映射的 `id`，不用 Orca UUID。
+   - 运行 `scripts/aos_orca_enroll.py --repo <仓库标识>` 只读预检。它会回读 Orca 设置并在主仓独立验证 `AOS READY` 回执。
+   - 仅当本次接入的仓库返回 `WOULD APPROVE` 时，为同一命令加 `--apply`，要求返回 `APPROVED`。若已是 `ALREADY APPROVED`，跳过写入。回读 `.dsh/orca-launch.local.json` 的 `approved`，确认只发生预期变化。
+   - 运行 `scripts/orca_checked_launch.py --check --repo <仓库标识>`，要求退出码为 0 且返回对应仓库的 `CHECK OK`。检查与设置回读缺一不可。
+
+在 Windows 主 AOS 根目录使用本机可信的 Python（当前接入工具要求用户主目录下的 `miniconda3/python.exe`）和 `-I -S -B -X utf8` 参数运行 `scripts/render_aos_entries.py YYYYMMDD_local`，将日期替换为当天日期并选用未占用的名称。核实生成的 `07_EXPORTS/aos_system/YYYYMMDD_local/orca/setup-command.txt` 指向本机解释器和主 AOS 的 `scripts/orca_setup.py`，将其中的一行原文用作 Setup 命令。已有同机生成且路径仍有效的命令可直接复用。
+
+逐仓报告映射、登记、设置回读、许可和就绪核验结果。工具不可用、回执不明或未通过时，保留现场，报告完成项与缺口，先核实现状再续办。接入不授予创建工作树、启动 Agent、部署或发布的权限。获准启动时另按[工作区协议](../../workspace-entry.md)执行，不能以「等待 Setup」代替启动前核验。
+
+## 远端归属速查
+
+| 用户选择 | 操作 |
+|---|---|
+| GitHub（个人） | 核对用户指定的个人账号、目标仓库和可见性。 |
+| Gitea（公司） | 核对公司实例、命名空间和访问权限。 |
+| 仅本地 | 在项目说明中标明仅本地，保留已有远端配置。 |
+
+AOS 根仓和业务仓各自管理远端。推送前核对目标仓库与分支。已有 `upstream` 只用于读取上游更新，个人修改推到自己的 `origin`。本机账号、内部地址和项目清单只保存在相应的本地配置或项目卡中。
 
 ## 项目类型
 
@@ -36,6 +52,8 @@ description: "[治理] 在 01_PROJECTS 下新建/导入项目时使用。触发�
 - 子目录按 file-placement skill §2 标准骨架与按需启用规则创建（有文件才建目录，禁过度建层）
 
 ## 导入已有项目（额外步骤）
+
+以下调查仅在任务已授权相应范围时执行，单纯接入 AOS 和 Orca 无需执行。
 
 - 服务发现：`nssm list`、`docker ps -a`、端口监听扫描
 - 凭据提取 → credentials.json（引用不复制）
@@ -48,7 +66,4 @@ description: "[治理] 在 01_PROJECTS 下新建/导入项目时使用。触发�
 - PROGRESS.md/STATUS.md 已废弃：长任务用 goal，项目状态写 AGENTS.md 头部小节
 - 敏感信息表只写 credentials.json 的 id，绝不复制 value
 - 远端归属没问清就建仓 = 违规；用户跳过提问（未回答）≠ 默认 GitHub
-- 已有上游 `origin` 的仓库（如 AOS 根）：先 `git remote rename origin upstream`，再让 `gh repo create … --remote origin` 建自己的 origin；不要把私有内容 push 到上游
-- GitHub push 报 `RPC failed; HTTP 401 curl 22` + `send-pack: unexpected disconnect`（GET info/refs 200、POST git-receive-pack 401）：凭据没问题，是 POST 包体超过 1 MiB 被流式发送、401 后无法重发。加 `-c http.postBuffer=524288000` 重推即可；本机 ~/.gitconfig 已配 gh 的 git-credential（`D:\gh.exe`），凭据管理器里的 `git:https://github.com` 是陈旧项
-- 在 Codex 等宿主内置终端里 git 可能报 `missing config key GIT_CONFIG_KEY_0`（宿主注入了残缺的 `GIT_CONFIG_*` 环境变量）：先清掉 `GIT_CONFIG_*` 再用 git
-- 公司 Gitea 用 `gitea.yijingcv.cn:8443` 会 301 到 `gitea.yijingcv.com:8443`（git 每次报 warning: redirecting）；新建远端直接写 `.com` 域名，老仓库的 `.cn` remote 可继续用。
+- 私有仓库返回 `Repository not found` 时先核实地址和已登录账号的访问权限，不猜测仓库名。

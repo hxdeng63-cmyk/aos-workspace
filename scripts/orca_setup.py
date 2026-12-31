@@ -19,9 +19,12 @@ def main():
         return 2
     for warning in result["warnings"]:
         print("AOS WARN", warning, file=sys.stderr)
+    if result["optional_missing"]:
+        # Keep the READY line on stdout compatible with existing setup consumers.
+        print("AOS OPTIONAL", *result["optional_missing"], file=sys.stderr)
     print("AOS READY" if result["ready"] else "AOS DEGRADED",
           result["repository"], "->", result["project"], "skills", len(result["skills"]))
-    return 0
+    return 0 if result["ready"] else 2
 
 
 if __name__ == "__main__":

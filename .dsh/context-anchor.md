@@ -12,6 +12,7 @@
 
 - 意图、计划、验收或纠偏 → `.dsh/skills/task-planning/SKILL.md`
 - 调度、成本与独立审查 → `.dsh/skills/subagent-dispatch/SKILL.md`
+- 跨会话接力 → `.dsh/skills/task-lifecycle/SKILL.md`，检查任务依赖、范围和验收证据是否仍有效。正式状态默认只读。
 - 写文件前 → 根 `AGENTS.md` 的「落位速查」「文件操作铁律」和「行为不变量」。创建文件的委派明确目标路径，产出后运行 `python scripts/check_placement.py` 检查落位。
 - 调研与持久化 → `.dsh/skills/knowledge-ingest/SKILL.md`。先验渠道，关键结论核对原文，单源待验证。上下文紧张且允许落盘时，按规划技能的续接规则保存最小状态。
 - 多机协同是可选扩展，见 `docs/design-rationale.md`。环境清单见 `.dsh/skill-manifest.json`，对齐器 `scripts/align_environment.py`，会话分析 `scripts/session_analyzer.py`。

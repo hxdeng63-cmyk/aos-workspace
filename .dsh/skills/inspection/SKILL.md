@@ -8,15 +8,17 @@ description: "[治理] 定期巡检、缓存清理、会话归档或系统健康
 ## 一键巡检（标准入口）
 
 ```bash
-# 结构+落位合规（自动跑完 5 项检查）
-python scripts/check_placement.py
+# 从主 AOS 根运行，先查框架、清单和入口，再查文件落位
+python -B -X utf8 scripts/aos_audit.py
+python -I -S -B -X utf8 scripts/aos_doctor.py --json
+python -B -X utf8 scripts/check_placement.py
 
-# 环境对齐+能力抽检
-python scripts/align_environment.py
+# 需要检查所有登记工作树与 Orca 时，加 --all。仅检查，不启动
+python -I -S -B -X utf8 scripts/aos_doctor.py --all --json
 
 # 多机协同（可选扩展）：状态速览见 docs/design-rationale.md 扩展点说明
 ```
-两个命令跑完 = 巡检框架层完成 80%。人工判断只处理违规项。
+分别报告 FAIL、WARN 和 SKIP。批准范围外的登记项保留原权限。未配置本机映射或未执行的检查要单列。跨端加载需在目标宿主另验，不能靠目录可达性推断。
 
 ## 深度巡检（手动触发，12 周级）
 

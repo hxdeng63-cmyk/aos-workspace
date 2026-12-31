@@ -1,12 +1,12 @@
-# AOS 2.0 Architecture Reference
+# AOS 2.2 Architecture Reference
 
-> Version 2.0.0-rc.1 | This document describes what AOS consists of, how each mechanism works, and how the parts cooperate. For the reasoning behind these choices, see [design-rationale.md](design-rationale.md).
+> Version 2.2.0 | This document describes what AOS consists of, how each mechanism works, and how the parts cooperate. For the reasoning behind these choices, see [design-rationale.md](design-rationale.md).
 
 [中文版](architecture.zh-CN.md)
 
 ## 1. Overview: Governance Layer and Runtime
 
-AOS is a file governance layer running on Claude Code-class agent harnesses. The harness provides the runtime: scheduling, orchestration, sandboxing, and memory channels. AOS provides data governance and workflow conventions: where things go, where knowledge lives, where state is recorded. The governance layer executes nothing; all file I/O, command execution, and subagent dispatch happen in the runtime. The two layers connect via AGENTS.md: the harness reads it at session start, its content stays resident and constrains subsequent operations, and the AOS directory tree is the data plane these conventions act upon.
+AOS shares file conventions, task records and acceptance criteria across assistants. The host runs commands, starts agents and delivers messages. When the host loads `AGENTS.md`, the assistant can follow its rules and call the AOS scripts to check the workspace and record verified handoffs.
 
 ```mermaid
 graph TB
@@ -16,7 +16,7 @@ graph TB
     RT2["Command execution & sandbox"]
     RT3["Session archives: episodic detail layer"]
   end
-  subgraph AOS["AOS governance layer (conventions & scripts, no execution)"]
+  subgraph AOS["AOS governance layer (conventions & scripts)"]
     K["AGENTS.md kernel + context-anchor"]
     C["Eight numbered directories (data placement)"]
     S[".dsh/skills (on-demand knowledge)"]
@@ -26,11 +26,11 @@ graph TB
   RT2 -->|"file I/O happens inside the directory tree"| C
   K -->|"pointer table & lookup"| C
   K -->|"loaded on trigger match"| S
-  P -->|"read-only scans & idempotent appends"| C
+  P -->|"checks and authorized updates"| C
   RT3 -.->|"important sessions logged to narrative layer"| C
 ```
 
-Platform support comes in two tiers. DeepSeek Harness (DSH) is the full-adaptation platform: skills auto-discovery and on-demand loading, context compression anchor re-injection, and session indexing scripts are all available. Any tool that reads `AGENTS.md` conventions (Claude Code, Codex, etc.) gets generic adaptation: directory charter, pointer-table memory, placement conventions, and validator scripts all work. Scripts require Python 3.10+.
+Capabilities vary by host. See the [compatibility table](../README.md#which-tools-work-with-aos) for tested behavior and limits. The framework scripts require Python 3.10 or later.
 
 ## 2. Directory Reference
 
@@ -49,7 +49,7 @@ Eight numbered directories carry all data; `.dsh/` and `scripts/` carry conventi
 | `.dsh/` | Governance configuration | Maintainer edits; harness and agent read | context-anchor ≤30 lines; skill-manifest.json is the single source of truth for environment inventory |
 | `scripts/` | Validation and utility scripts | Called by user or agent; results to terminal or 06_LOGS | Detection mode is read-only; align_environment with --apply modifies the environment; root auto-derived from script location |
 
-`.dsh/` has three members: context-anchor.md is the compression anchor; skills/ holds seven governance skills (see section 5); skill-manifest.json registers environment components. Directories 02 and 03 were used in v1 and are intentionally left vacant in v2; see [MIGRATION.md](MIGRATION.md).
+Under `.dsh/`, `context-anchor.md` supports session recovery, `workspace-entry.md` governs access to project state, `skills/` holds 11 skills and `skill-manifest.json` lists components. Directories 02 and 03 were used in v1 and are intentionally left vacant in v2; see [MIGRATION.md](MIGRATION.md).
 
 ## 3. How Core Mechanisms Work
 
@@ -108,7 +108,7 @@ Quicktask criteria: no deployment artifacts, no standalone repository, fewer tha
 | Output type | Destination |
 |---|---|
 | Has deliverables (report, script, image) | `07_EXPORTS/quicktasks/{YYYYMMDD}_{slug}/` |
-| Only intermediate files | `05_CACHE/quicktasks/{YYYYMMDD}_{slug}/` |
+| Only intermediate files | `05_CACHE/quicktask/{YYYYMMDD}/` |
 | Conclusions with long-term value | Distilled into `09_REFERENCE/{domain}/`, pointer left in original directory |
 | Pure Q&A, no files | Not archived; notable preferences go to 04_MEMORY |
 
@@ -145,7 +145,7 @@ Example: a user requests research on a topic with a report as deliverable. This 
 |---|---|---|
 | 1 | User instruction enters session; conventions and anchor already in context | harness / AGENTS.md / context-anchor |
 | 2 | Task classified: single-session, <10 files, no deployment → quicktask, named {YYYYMMDD}_{slug} | file-placement skill |
-| 3 | Pre-placement lookup: report → 07_EXPORTS/quicktasks/, intermediates → 05_CACHE/quicktasks/ | AGENTS.md placement table |
+| 3 | Pre-placement lookup: report → 07_EXPORTS/quicktasks/, intermediates → 05_CACHE/quicktask/ | AGENTS.md placement table |
 | 4 | Research: verify search channel, cross-check key conclusions against sources; notes to cache directory | knowledge-ingest / exa-search / 05_CACHE |
 | 5 | Long-term conclusions stored: 09_REFERENCE/{domain}/{topic}.md with source and date; index updated; four intake questions passed | 09_REFERENCE / knowledge-ingest |
 | 6 | Report written to deliverables directory | 07_EXPORTS |
@@ -156,7 +156,9 @@ Example: a user requests research on a topic with a report as deliverable. This 
 
 ## 5. Tool Reference
 
-### scripts/ (4 scripts)
+### Common scripts
+
+The [2.1 guide (Chinese)](AOS-2.1.md) covers `aos_audit.py`, `aos_doctor.py` and ordinary task handoffs. The [2.2 guide (Chinese)](AOS-2.2.md) describes optional Orca handoffs for new L3 tasks. The coordinator checks native messages with `aos_orca_receipt.py` and records events through `aos_tasks.py`. The checks in `aos_orca_gate.py` require independent review of the submitted version and confirmation of receipt before dependent tasks can start.
 
 | Script | Purpose | Invocation | Key parameters & exit codes |
 |---|---|---|---|
@@ -165,12 +167,16 @@ Example: a user requests research on a topic with a report as deliverable. This 
 | session_analyzer.py | Session archive structural summary: tokens, tool distribution, errors, timing | `python scripts/session_analyzer.py [--sessions DIR] [--workspace NAME] [session-dir]` | Requires `pip install zstandard`; defaults to largest session |
 | session_index_update.py | Append important sessions to index | `python scripts/session_index_update.py [--sessions DIR] [--workspace NAME] [--index FILE]` | Idempotent append, max 30 per run, writes only to auto section |
 
-### .dsh/skills/ (7 skills)
+### .dsh/skills/ (11 skills)
 
 | Skill | What it governs | When triggered |
 |---|---|---|
 | file-placement | Three-gate placement, project structure, type mapping, quicktask and project thresholds | Before creating, downloading, or producing any file; when uncertain |
 | knowledge-ingest | Intake questions, research channel discipline, storage format | User provides URL or file; requests ingestion, research, or knowledge capture |
+| task-planning | Intended outcomes, assumptions and verification | Ambiguous outcomes or dependent stages |
+| task-lifecycle | Dependencies, handoffs, rework and acceptance | Multiple contributors or sessions |
+| code-quality | Reuse, implementation and regression checks | Development and code review |
+| experiment | Isolated trials and comparison | Test an assumption or compare candidates |
 | subagent-dispatch | Delegation decisions, form selection, cost routing, quality gates | Before tasks: do it yourself or delegate; which delegation form |
 | inspection | Dual-frequency inspection, cache cleanup lists, AGENTS.md anti-bloat | User requests inspection; or >4 weeks since light audit, >12 weeks since deep audit |
 | project-init | New project two-file template and memory initialization | User requests new or imported project |
